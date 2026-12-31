@@ -1,121 +1,107 @@
 # Troubleshooting
 
-## Installing
-
-**Windows says "Windows protected your PC".**
-The installer isn't code-signed yet. Click **More info → Run anyway**.
-The same happens when an update installs.
-
-## Updates
-
-**"Couldn't check for updates".**
-The app couldn't reach GitHub. Check the internet connection and try
-**Check for updates** in Settings again. "GitHub is limiting requests"
-means too many checks from your network in the last hour; wait an hour.
-
-**"The download was damaged".**
-The installer that arrived wasn't the same size, or didn't have the same
-fingerprint, as the one published, so the app threw it away. Press **Try
-again**. If it keeps happening, get the installer from the link in the
-window instead.
-
-**I skipped a version and now want it.**
-Open Settings and press **Check for updates**. It always shows the newest
-version, skipped or not.
-
-**The update window never appears.**
-Check that **Check for updates once a week** is on in Settings. The window
-also waits while a song is playing or Live is open.
-
 ## Seeing the show
 
 **I can't see any beams.**
-Beams only show where there's haze. Turn **Haze** up in the 3D view's
-toolbar. If the room is too bright to see them, turn **House light** off
-and **Room light** down.
+Beams need haze. Turn it up with the first slider in the 3D view's toolbar. If
+the room is too bright, switch the house light (the lamp) off.
 
-**I can't see the rig.**
-Turn **House light** on, or reset the camera with the camera button.
-
-**A cue doesn't play.**
+**A clip doesn't play.**
 Check, in this order:
-- Is its track muted (**M**)?
-- Is another track soloed (**S**)? Then only soloed tracks play.
-- For a laser track: does it play on any projector? The track inspector
-  warns "Plays on no projector".
-- Is a higher laser track playing at the same time on the same projector?
-  The higher track wins.
-- Is **Blackout** on (**B**)?
-- Is **Brightness** down in Live's masters?
+- Is it striped? Then another laser clip plays over it. Move one of them, or
+  move its track up.
+- Is its track muted (**M**)? In Pro: is another track on solo (**S**)?
+- Does its track play on a laser that's in the room? Click the track's name to
+  see.
+- Is **Blackout** on (**B**), or **Brightness** down in Live?
+- Is live **Auto** on? It plays instead of the laser tracks.
 
-**The laser draws nothing on my real laser.**
-Laser cues are visual only for now. See [DMX output](10-dmx-output.md).
+**The 3D view is slow.**
+Leave **Settings → Sharpness of the 3D view** on **Automatic**, or set it to
+**Light**. A smaller 3D view helps too.
+
+**My real laser does nothing.**
+Laser clips are drawn on the screen only for now. See
+[DMX output](10-dmx-output.md).
 
 ## Songs and timing
 
+**The lights come before the sound.**
+Bluetooth speakers do that. See [Settings → Sound](11-settings.md#sound).
+
 **I opened a show and there's no music.**
-The song isn't stored in the show file. Load the same song again in Program
-with **Load song**. The message shown on opening names the file.
+The song isn't inside the show file. If it isn't where it was, the app offers
+**Find the song…**. Songs that lie next to the show file are found by
+themselves.
 
-**The bar lines don't match the beat.**
-The detected tempo is off. If the grid runs twice or half as fast as you
-count, press **×2** or **÷2** next to the BPM in the top bar. Otherwise
-type the right BPM there. If the lines sit between the beats, or bar 1 is
-on the wrong beat, set **Bar 1 starts at** in the show inspector (Pro:
-click empty timeline space).
+**"It isn't a sound file this app can read."**
+mp3, wav, ogg, m4a and flac work. Songs from a streaming service don't: they're
+protected.
 
-**Auto found the wrong sections.**
-First check the BPM: bars that look twice too long or too short need **÷2**
-or **×2**. Then click the wrong sections in the Pregenerate dialog and
-change their type or mood (see [Auto](07-auto.md#correcting-the-sections)).
+**The bars don't match the beat.**
+Switch to **Pro**. If the grid counts twice or half as fast as you do, press
+**×2** or **÷2** next to the BPM, or type the right number. If only bar 1 is in
+the wrong place, click an empty spot on the timeline and set **Bar 1 starts
+at**.
 
-**Auto changes the wrong side for a sound on the left or right.**
-Left and right are the audience's: standing in front of the stage, facing
-the projectors (the view the app opens with). The left channel of the song
-is the audience's left. If your projectors all stand in one line from
-front to back, there is no left and right to follow; Auto splits them odd
-and even instead.
+## Auto
 
-**Auto doesn't follow sounds on one side.**
-The song has to be stereo, **Follow sides** has to be on, and only sounds
-that sit clearly to one side count (the Pregenerate dialog shows them as
-ticks under the chart). Live Auto follows sides for the loaded song only,
-not for **Sound input**.
+**It got a part of the song wrong.**
+Check the tempo first (above). Then open **Auto show → More…**, click the part
+and change its type or mood.
 
-**The pictures drift up and down and I don't want that.**
-That's **Follow sweeps**. Turn it off in the Auto settings, or delete the
-**Position Y** curve from single cues.
+**It replaced my changes.**
+A new Auto show replaces the Auto tracks. **Ctrl+Z** brings the last version
+back. To keep a track for yourself, put your clips on a track of your own.
 
-**Live Auto says "No sound from the input".**
-Check that Windows lets the app use the microphone (Settings → Privacy →
-Microphone), and that the right input device is the default one. Auto follows
-the BPM until it hears something.
+**It answers sounds on the wrong side, or not at all.**
+Left and right are the audience's. The song has to be stereo, **Follow sides**
+has to be on, and the sound has to sit clearly on one side.
 
-## Live
+**"No sound from the input".**
+Windows has to let the app use the microphone (Windows Settings → Privacy →
+Microphone), and the right input has to be the default one. Until it hears
+something, Auto plays on by itself.
 
-**Live has no section pads.**
-Pads come from markers. Add them in Program with **M**, or let
-[Auto](07-auto.md) add them (its **Markers** setting).
+## Saving
 
-## DMX
+**The app closed and my work is gone.**
+Start it again: it offers what you were working on. A copy is kept from the
+moment you change something.
+
+**The app says it has crashed.**
+Click **Start again**. It offers what you were working on.
+
+**The video wasn't saved.**
+The message says why. Often the disk is full. If the old video is still open in
+a player, the new one gets a name of its own, such as "My show (2)".
+
+## Real lights
 
 **No DMX reaches my lights or QLC+.**
-- Allow the app through Windows Firewall. Windows asks on first launch; if
-  you said no, allow "Lightshow Studio" in the firewall settings.
-- Check the IP address in the output settings (click the output pill).
-- Check the mode: it must be **Plays the show**, not **Follows a console**.
-- Check the patch: your fixtures' universe and addresses (Pro, patch sheet)
-  must match the real fixtures.
+- Windows Firewall has to let the app through. It asks at the first start; if
+  you said no, allow "Lightshow Studio" in the firewall's settings.
+- In Pro, click the output pill and check the address, and that the app **plays
+  the show** and doesn't follow a console.
+- The universe and address of each fixture (Pro: the patch in Build) have to be
+  the same as on the real one.
 
-**The patch sheet says fixtures share DMX channels.**
-Two fixtures overlap. Give one of them a free address in the patch sheet
-(Pro). If they're the same type on exactly the same address, like the demo's
-two cold sparks, that can be on purpose: they always do the same thing.
+**"… fixtures share DMX channels."**
+Two of them overlap. Give one a free address in the patch.
 
-## Undo
+## Installing and updating
 
-**I generated an Auto show over my edits.**
-Press **Ctrl+Z**. A generate is one undo step.
+**"Windows protected your PC".**
+The installer isn't code-signed yet. Click **More info → Run anyway**.
+
+**"Couldn't check for updates".**
+The app couldn't reach GitHub. Check the internet connection and try again.
+"GitHub is limiting requests" means too many checks from your network; wait an
+hour.
+
+**"The download was damaged".**
+What arrived wasn't what was published, so the app threw it away. Press **Try
+again**, or get the installer with the link in the window.
 
 ## Still stuck?
 

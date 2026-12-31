@@ -1,119 +1,109 @@
-# Laser cues
+# Laser clips
 
-A laser cue is a **pattern** played for a stretch of time, with seven
-**Key Effects** (size, rotation, position, colour and more) that can each
-change over the cue with keyframes. If you've used Pangolin BEYOND, this
-will feel familiar.
+A laser clip is a **pattern**, in a **colour**, that **moves with the music**.
+Click one on the timeline to edit it.
 
-![A laser cue and its Key Effects](img/laser-cue.png)
+![A laser clip in the inspector](img/clip.webp)
 
-## Patterns
+If you select several laser clips, every change goes to all of them.
 
-The library in Program shows every pattern as a live thumbnail, in groups:
+## The pattern
 
-| Group | Patterns |
+Choose it in the menu at the top. In the library the patterns are pictures,
+sorted into groups; point at one to see it move.
+
+| Group | What it looks like in the room |
 | --- | --- |
-| **Beams** | Beam fan, Split fan, Ray burst, Cross, Light sheet, Liquid sky |
-| **Shapes** | Cone (circle), Tunnel, Double tunnel, Square, Triangle, Hexagon, Star, Heart |
-| **Waves** | Wave, Double wave, Wave stack, Zig-zag, Figure eight, Lissajous, Spiral |
-| **Graphics** | Grid, Scan lines, Dot field, Text |
-| **Imported** | ILDA files you've imported (see [Importing](09-importing.md)) |
+| **Beams & sheets** | Single beams, fans, rings and walls of beams, and flat sheets of light over the crowd |
+| **Shapes** | Cones and tunnels to look into, squares, stars, hearts |
+| **Waves & curves** | Sheets that roll and curl |
+| **Graphics & text** | Grids, lines, dots and **Text** (type the words in the clip) |
+| **Imported** | ILDA files you brought in (see [Importing](09-importing.md)) |
 
-The search box at the top of the library filters the list. Drag a pattern
-onto a laser track, or double-click it to add it at the playhead.
+Few beams leave the room dark and look sharp. Big shapes fill the whole room
+with light. A show needs both: keep the big ones for the big moments.
 
-- **Text** draws the words you type in the cue's **Text** box (A–Z, 0–9).
-- **Imported** patterns can be animated. The cue shows a **Frame rate** box
-  that sets how fast the file's frames play.
+**Flow** is how fast the pattern moves by itself: how a tunnel turns, a wave
+rolls. 0 makes it stand still, and the arrow runs it the other way.
 
-To change the pattern of an existing cue, pick another one in the inspector's
-**Pattern** menu. Its settings stay.
+## Colour
 
-## Key Effects
+Click a colour, or the last box for any colour you like. The menu above
+offers more:
 
-| Key Effect | What it does |
+- **One colour**: the clip's own.
+- **From a palette**: one colour out of a palette, a short list of colours that
+  belong together. Change the palette (**Edit palette**) and every clip that
+  uses it changes along, so you can recolour a whole show in one place.
+- **Palette, on the beat**: the colours take turns, in time with the music.
+
+## Move with the music
+
+Click a button to switch a move on, click it again to switch it off. Two at a
+time is usually plenty.
+
+| Move | What it does |
 | --- | --- |
-| **Size** | 0 (a dot) to 2 (double size) |
-| **Rotation** | Turns the pattern around its centre |
-| **Position X / Y** | Moves the pattern across the projection area |
-| **Colour** | The beam colour, or a palette (see below) |
-| **Brightness** | 0–100% |
-| **Tilt X / Y** (Pro, under More effects) | Tips the pattern in 3D |
-| **Visible points** (Pro, under More effects) | Draws only part of the pattern; animate it to make the pattern grow |
-| **Scan rate** (Pro, under More effects) | Lower values draw the pattern sparser, as dots |
+| **Pulse** | Jumps bigger on the beat, then settles back |
+| **Flash** | Bright on the beat, then fades |
+| **Spin** | Turns round and round |
+| **Sway** | Swings from side to side |
+| **Bounce** | Hops up and lands on the beat |
+| **Breathe** | Slowly grows and shrinks |
+| **Turn over** | Turns the picture in 3D, like a card |
+| **Draw** | Draws itself, again and again |
+| **Strobe** | Fast on and off |
+| **Follow the sound** | Brighter and bigger when the bass, the mids or the highs are louder |
 
-Some imported patterns have their own colours. Their Colour then **tints**
-them, and white keeps their own colours.
+Each one has a slider for **how much** and a menu for **how often**: every
+beat, every bar and so on. They count along with the song, so they stay on the
+beat wherever you move the clip.
 
-## Keyframes
+## Size and place
 
-Every Key Effect can change over the cue:
+**Size**, **Brightness**, **Rotation**, **Left / right** and **Up / down**.
+Double-click a slider to put it back.
 
-1. Move the playhead into the cue.
-2. Press the **◆** next to a Key Effect to set a keyframe there.
-3. Move the playhead and change the value. Once a Key Effect has keyframes,
-   **every change you make writes a keyframe** at the playhead.
+## Timing
 
-- A Key Effect that has keyframes is marked in the list.
-- Keyframes are placed relative to the cue, so **resizing a cue stretches
-  its animation** with it.
-- **Auto-key** (Pro, in the Key Effects header) makes every change write a
-  keyframe, even on Key Effects that don't have any yet.
-- While the show plays, keyframes snap to the half-beat. Tap ◆ on the beat to
-  record in time with the music.
-- **Clear** removes the selected Key Effect's keyframes and keeps its current
-  value.
-- **Easing** (Pro) sets how the value moves between keyframes:
-  - **Linear** moves at a steady speed.
-  - **Smooth** eases in and out.
-  - **Step** holds the value, then jumps to the next one.
+**Length** in bars, **Fade in** and **Fade out** in seconds, the track it's on,
+and buttons to duplicate or delete the clip.
 
-### Shaping curves on the timeline
+## Keyframes (Pro)
 
-Click a Key Effect's name in the inspector to show its curve on the timeline.
-You can also open the laser track with the arrow on its header. Each animated
-Key Effect gets a lane under the track, lined up with the music.
+A keyframe is a value at a moment. Between two of them the value glides from
+one to the other. Use them for what no move can do, like a beam that climbs
+through a whole build.
 
-![Keyframe curves under a laser track](img/curves.png)
+1. Put the playhead where it should begin and press the **◆** next to a value,
+   such as **Up / down**.
+2. Move the playhead to where it should end and change the value.
 
-- **Click** in a lane to add a keyframe; drag up and down to set its value.
-- **Drag** a keyframe to move it. It snaps to the half-beat; hold **Shift** to
-  place it freely.
-- **Double-click** a keyframe, or select it and press **Del**, to remove it.
+Now it moves between the two. From then on every change to that value makes a
+keyframe at the playhead. **Auto-key** does the same for all of them.
 
-## Palettes
+![Keyframe curves under a track](img/curves.png)
 
-Instead of a fixed colour, a cue's colour can come from a **palette**: a
-short list of colours saved with the show. New shows start with **Ice**,
-**Fire** and **Club RGB**.
+The arrow on a track's name opens the **curves** under the track:
 
-Set **Colour from** in the inspector to one of:
+- **click** in one to add a keyframe,
+- **drag** a keyframe to change its time and value (**Shift**: without
+  snapping),
+- **double-click** it, or press **Del**, to remove it.
 
-- **Its own colour**: the Colour Key Effect, as normal.
-- **A palette colour**: one colour from a palette. Click a swatch to choose
-  it.
-- **Palette, on the beat**: the colours take turns in time with the music.
-  **Changes** sets how often (every ½ beat, beat, 2 beats, bar or 2 bars),
-  and **Fade** blends from one colour to the next.
+**Linear / Smooth / Step** under the sliders sets how the value gets from one to
+the next. **Clear** removes a value's keyframes.
 
-Open **Edit palette** to rename it, change its colours, add a colour or
-remove the last one. Choose **New palette…** in the Palette menu to make
-your own. **Every cue that uses a palette changes with it.** That's the point:
-recolour a whole show in one place.
+In Simple, a value with keyframes shows where it is now, and moving its slider
+moves the whole curve along.
 
-## Projectors
+**More** has four values for special effects: **Tilt X / Y** tips the picture in
+3D, **Visible points** draws only the first part of it, and a low **Scan rate**
+breaks its lines up into dashes.
 
-Each laser track plays on all your laser projectors, or only the ones you
-tick in the track's inspector. Two tracks on different projectors can play
-different patterns at the same time.
+## The small picture
 
-Each projector also has its own output settings (size, brightness limit,
-flips, position); see [The rig → Laser output](03-the-rig.md#laser-output-laser-projectors-only).
+The picture at the bottom right of the 3D view shows what a projector draws, flat, as it
+would look on a wall. Choose the projector in its menu.
 
-### The output preview
-
-In Program and Live, the bottom-right of the 3D view shows a flat preview of
-what a projector draws. Pick which projector it shows in its menu.
-
-> Laser cues are visual only for now. They play in the 3D view and the
-> preview, but aren't sent to a real laser yet.
+> Laser clips are drawn on the screen only. They aren't sent to real lasers yet.

@@ -1,110 +1,102 @@
 # The rig (Build)
 
-The **Build** workspace (Ctrl+1) is where you set up the venue and the
-fixtures in it.
+The **Build** workspace (Ctrl+1) is where you put lasers and lights in the
+room.
 
-![The Build workspace](img/build.png)
+![The Build workspace](img/build.webp)
 
-## Fixture types
+## Adding fixtures
 
-| Type | What it does | Hangs on | DMX channels |
-| --- | --- | --- | --- |
-| **Moving head** | A spot beam that pans, tilts, changes colour and zooms | Truss | 9: Pan, Pan fine, Tilt, Tilt fine, Dimmer, Red, Green, Blue, Zoom |
-| **LED PAR** | A fixed colour wash pointing where it's mounted | Truss | 5: Dimmer, Red, Green, Blue, Strobe |
-| **Pixel bar** | A bar of 8 colour cells, so chases and rainbows run along it | Truss | Dimmer, then Red/Green/Blue for each cell |
-| **Wash batten** | A long bar that throws one wide, soft colour | Truss | 4: Dimmer, Red, Green, Blue |
-| **Laser projector** | Draws your laser cues (see below) | Truss | 6: Dimmer, Red, Green, Blue, Speed, Spread |
-| **Cold spark** | A spark fountain on the floor | Floor | 2: Trigger (above 127 fires), Height |
-| **Podium (prop)** | A stage riser; no light | Floor | none |
+- **Drag** one from the library into the room, or click its **+**: the app
+  finds a free place for it.
+- With **Place mirrored pairs** on (the usual), a drag gives you two, left and
+  right of the middle. Move or turn one and its twin follows. Lasers also draw
+  mirrored, so the two sides answer each other.
+- Lasers and lights hang from the truss; spark machines and the podium stand on
+  the floor. The truss builds itself above them, and a light you put low (under
+  2 metres or so) stands on a pole.
 
-**Laser cues are visual only for now.** A laser projector draws your laser
-cues in the 3D view and the output preview, but laser cues don't send DMX or
-ILDA to a real laser yet. The projector's own six DMX channels do work, for
-example when a console drives it. See [DMX output](10-dmx-output.md).
+| Type | What it does |
+| --- | --- |
+| **Laser projector** | Draws your laser clips |
+| **Moving head** | A bright beam that turns, tilts and changes colour |
+| **LED PAR** | A fixed colour wash, pointing where it hangs |
+| **Pixel bar** | A bar of 8 colour cells: chases run along it |
+| **Wash batten** | A long bar that throws one wide, soft colour |
+| **Cold spark** | A fountain of sparks |
+| **Podium (prop)** | A riser for the DJ; no light |
 
-## Placing fixtures
+> A show made from a song comes with its own lasers. Pick how many in the bar
+> over the 3D view, or move them around here.
 
-- **Drag** a fixture from the library into the room, or click its **+** to
-  add one.
-- Placement snaps to the floor grid. Truss fixtures hang from the truss and
-  floor fixtures stand on the floor.
-- **Place mirrored pairs** (on by default) drops two fixtures, mirrored
-  across the centre line. Move or turn one and its twin follows.
+## Moving and turning
 
-### The tools
+Click a fixture to select it, then:
 
 | Tool | Key | Use |
 | --- | --- | --- |
-| Select | V | Click a fixture to select it |
-| Move | X | Drag a fixture to move it |
-| Rotate | C | Drag to turn a fixture, in 45° steps |
+| Select | V | Click a fixture |
+| Move | X | Drag it through the room |
+| Rotate | C | Turn it, in steps of 15° |
 
-**Del** removes the selected fixture and **Esc** deselects.
+**Del** removes the selected fixture and **Esc** deselects it.
+
+**A selected laser shows where it points**: a green frame marks the edges of
+what it can reach, with a cross in the middle and an arrow at the top. Turn or
+move it until the frame is where you want your pictures, over people's heads
+for example.
 
 ## The fixture inspector
 
-Click a fixture to edit it:
+Click a fixture to edit it on the right:
 
-- **Name**.
-- **Position** in metres. **X** is left–right, with 0 on the centre line.
-  **Y** is height. **Z** is front–back, and negative values are towards the
-  back.
-- **Facing** in degrees, in 45° steps. **Tilt** and **Roll** are under
-  **More rotation**.
-- **Mirror** (Pro): shows which fixture is its twin. **Unlink the pair** to
-  move them separately.
-- **DMX** (Pro): universe, start address, channel count and profile.
-- **Remove fixture**.
+- **Name.**
+- **Position** in metres: **X** is left and right (0 is the middle), **Y** is
+  height, **Z** is front and back (below 0 is towards the back).
+- **Facing** and **Tilt** in degrees. **Roll** is under **More rotation**
+  (Pro).
+- **Mirror** (Pro): which fixture is its twin, and a button to unlink them.
+- **DMX** (Pro): universe, start address and channels.
 
 ### Laser output (laser projectors only)
 
-Each projector has its own output settings. They're applied after the cue's
-own values, so one show can fit projectors of different sizes and places.
+Each projector has settings of its own, on top of whatever clip it plays. So
+one show fits projectors of different kinds in different places.
 
-- **Size** (0–2): scales everything the projector draws.
-- **Brightness limit**: caps this projector's brightness.
-- **Flip left–right** and **Flip up–down**: for projectors hung backwards
-  or upside down.
-- **Position X / Y** (under **More output**): shifts the whole output.
-- **Reset** puts these back to normal.
+- **Size** makes everything it draws bigger or smaller.
+- **Brightness limit** is the brightest it ever gets.
+- **Flip left–right** and **Flip up–down** are for projectors that hang
+  backwards or upside down.
+- **Left / right** and **Up / down** (under **More output**) shift everything
+  it draws.
+- **Reset** puts it all back.
 
-## The patch sheet
+## The list of fixtures
 
-The bottom panel lists every fixture. Simple mode calls it **Fixtures**;
-Pro mode calls it **Patch**.
+The bottom panel lists everything in the room. Click a row to select the
+fixture. In Pro it is the **patch**: universe, address and channels, which you
+can edit right there. **Enter** goes to the next one down.
 
-| Column | Meaning |
-| --- | --- |
-| Name, Type | Click a row to select the fixture |
-| Universe, Address, Channels | Pro only. Edit the address here |
-| Mirrored with | Its twin, if it has one |
+![The patch in Pro](img/patch.png)
 
-- New fixtures are patched automatically to the next free addresses.
-  Addresses run from 1 to 512.
-- If two fixtures share channels, the sheet warns: **"N fixtures share DMX
-  channels"**. Move one of them to free addresses.
-- Two fixtures of the same type can share an address on purpose: they then
-  always do the same thing. The demo's two cold sparks share address 37 this
-  way, so the demo shows the warning. That one is safe to ignore.
+- New fixtures get the next free addresses by themselves.
+- If two fixtures share channels, the panel says so. Move one of them to a free
+  address. (Two of the same type on the same address on purpose is fine: they
+  then always do the same thing.)
 
-![The patch sheet in Pro mode](img/patch.png)
+You only need addresses for real lights; see [DMX output](10-dmx-output.md).
 
-## The venue
+## The room
 
-With nothing selected, the inspector shows the **venue**:
+With nothing selected, the inspector shows the **venue**: its width, depth and
+height in metres.
 
-- **Room size**: width, depth and height in metres (3 m minimum).
-- **Rig**: how many fixtures there are and how many DMX channels they use.
+The 3D view's toolbar sets the air and the light: **haze**, **room light** and
+the **house light**. They're saved with the show.
 
-The 3D view's toolbar sets the atmosphere:
-
-- **Haze**: beams only show where there's haze to scatter the light.
-- **Room light**: how much of the venue you can see.
-- **House light**: floods the venue so you can see the rig.
-
-Haze, room light and house light are saved with the show.
+While you build, a dim work light shows you the rig. It isn't part of the show.
 
 ## Importing a rig
 
-The **Import** button at the bottom of the library brings in a rig from an MVR
-file, a QLC+ workspace or an xLights sequence. See [Importing](09-importing.md).
+**Import** at the bottom of the library brings in a rig from an MVR file, a
+QLC+ workspace or an xLights sequence. See [Importing](09-importing.md).

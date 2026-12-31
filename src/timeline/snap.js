@@ -2,6 +2,9 @@
 // the cue inspector (keys set while playing). The grid is aligned to the
 // detected downbeat (transport.beatOffset). Pure functions.
 
+/** Seconds in a bar (four beats). */
+export const barLen = (transport) => 240 / (transport.bpm || 120);
+
 /** Snap an absolute time to the grid; `division` = beats per step (1 = beat, 0.5 = half-beat). */
 export function snapTime(transport, t, division = 1) {
   const step = (60 / (transport.bpm || 120)) * division;

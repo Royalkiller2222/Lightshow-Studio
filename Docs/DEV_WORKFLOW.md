@@ -1,39 +1,44 @@
 # Dev workflow & verification
 
-This app is **visual and stateful**, and `npm test` only covers the DMX wire.
-Here's the verification loop that actually works, plus the gotchas that will burn
-an hour if you don't know them.
+This app is **visual and stateful**. Tests cover the logic; everything you can see, hear
+or click has to be looked at in the running app. Here's the verification loop that
+actually works, plus the gotchas that will burn an hour if you don't know them.
 
-## The three verification tiers
+## The verification tiers
 
-1. **Pure logic → Node throwaway script.** Three.js runs headless in Node for
-   non-render use (geometry, materials, math, the engine's write path). Build a
-   fake hub and/or a real `THREE.Scene`, exercise the thing, assert.
+1. **Pure logic → a test.** `npm test` = `node --test`, no dependency. Three.js runs headless in
+   Node for non-render use, and most modules are pure on purpose (`auto/`, `audio/` except
+   the engine, `laser/` except `LaserRig`, `media/`, `import/`, `show/`, `core/project.js`).
+   - `test/lib/show.mjs` builds a show without a window (engine, rig, undo, save → open).
+   - `test/lib/song.mjs` gives the demo's song as an AudioBuffer look-alike: its tempo, beats,
+     sections, bells and drops are known exactly. Use it for anything that listens.
+   - `node --test test/auto.test.mjs` runs one file. **Run `npm test` as a whole with no copy of
+     the app open:** the DMX test uses Art-Net's port (UDP 6454).
+   - For a quick question a throwaway script is fine; keep it outside the repo and import the
+     modules by `file:///` URL.
+
+2. **Everything else → drive the real app.** `tools/drive.mjs` starts Electron with a profile of
+   its own, off-screen and silent, and gives you clicks, drags, keys, files and pictures over
+   the DevTools protocol:
    ```js
-   // _check.mjs — run: node _check.mjs ; delete it after
-   import * as THREE from 'three';
-   import { ShowEngine } from './src/show/ShowEngine.js';
-   import { MovingHeadRGB } from './src/fixtures/FixtureProfile.js';
-   const buf = new Uint8Array(512);
-   const hub = { mode:'internal',
-     setChannel(u,a,v){ buf[a-1]=v&255; },
-     setChannel16(u,a,v){ buf[a-1]=(v>>8)&255; buf[a]=v&255; },
-     getUniverse(){ return buf; } };
-   const fx = { hub, universe:1, startAddress:1, profile: MovingHeadRGB };
-   const eng = new ShowEngine(hub, [fx]);
-   // ...addCue, eng.update(time,bpm,bands), read buf[...] by profile offset
+   // _check.mjs, outside the repo:  node _check.mjs
+   import { withApp } from 'file:///C:/…/lightshow-studio/tools/drive.mjs';
+   await withApp({ expose: ['engine', 'transport', 'audio', 'timeline'], shots: 'C:/…/scratch' }, async (a) => {
+     await a.waitFor(() => !!T.audio.buffer, 20000);   // the demo's song is ready (its arrival stops the clock)
+     await a.key('2', 2);                              // Ctrl+2
+     await a.click('.tl-cue');
+     await a.shot('clip');                             // then look at the picture
+     console.log(await a.js(() => T.timeline.selected.pattern));
+   });
    ```
-   This is how effects, the HTP/LTP merge, waveforms, bpm detection, laser
-   patterns, keyframe envelopes (`envelopes.js` has no Three.js at all), the
-   `Transport` loop, fixture dispose, and project round-trips were verified.
-   `LaserRig` also runs headless: pass a real `THREE.Scene` and a fake preview
-   canvas whose `getContext()` records `moveTo/lineTo` — that's how the 3D frame
-   was checked against the 2D preview. Fast and reliable. **Prefer this** for
-   anything non-visual. Keep these scripts **outside the repo** (a scratch
-   folder) and import the modules by `file:///` URL.
-
-2. **DMX wiring → `npm test`.** Art-Net loopback + sACN packet structure. Keep it
-   green; it's the one committed test.
+   - **`expose`** puts variables of `app.js` on `window.T` without a line of test code in the app.
+   - **Links and dialogs are caught** (`tools/hook.cjs`): nothing opens in the browser, "Save as"
+     answers what `LSS_T_SAVE` says. Never test links or the installer for real.
+   - **Two or three windows at a time at most,** or they slow each other down and time-outs lie.
+   - To see many moments at once, copy `#view` into a contact sheet in the page. Send a big
+     picture back in pieces of about 1 MB: one huge answer closes the debugging socket.
+   - **Look at the picture.** Half of what was wrong with v0.19.0's lasers (grey fog in white
+     drops, beams cut off in mid-air, heads lighting the back wall) passed every check.
 
 3. **Startup sanity → hidden Electron boot.** Launch the app hidden, wait, grep
    the logs for uncaught errors, kill it.
@@ -50,6 +55,7 @@ an hour if you don't know them.
    "Network service crashed, restarting service" notice on Windows — ignore it.
    **Caveat:** this only catches what reaches the log. A *packaged* app that
    can't load a module logs nothing here — use the CDP probe below instead.
+   (`tools/drive.mjs` prints errors from the page too, and is quicker.)
 
 4. **Packaged app → CDP probe.** After any packaging or dependency change, build
    the unpacked app (`npx electron-builder --win dir --x64`), start
@@ -64,15 +70,25 @@ an hour if you don't know them.
    "stuck clock" there is the harness, not the app — make the page active over
    CDP (`Page.setWebLifecycleState {state:'active'}`) before judging animation.
 
-5. **Headless UI-module checks.** `core/Rig.js` and `core/project.js` run in
-   Node with a real `THREE.Scene` and stub room/timeline/editTools objects —
-   that's how save → open → save losslessness, mirror links, auto-patching and
-   undo/redo/"Edited" were checked for the remake.
+### The guide's pictures
+`node tools/guide-shots.mjs` retakes all of them in about a minute (or only some groups:
+`node tools/guide-shots.mjs build live`). Run it after any visible change and *look at
+them* before committing. The song in them is the demo's under another name; never use a
+real one.
 
-## Visual verification — the browser preview loop
+### Measuring sound and light
+- **Is a video in sync?** Play it in a bare Electron window and compare the moments the
+  picture flashes with the moments the sound clicks. A constant offset of half a picture is
+  right; an offset that changes from run to run is a real-time recorder's.
+- **Is the beat right?** Feed `BeatEar` the bands of a song frame by frame and compare its
+  `beat` with the known one; `analyzeTempo` the same.
+- **A frame's cost:** measure without the frame limiter, full screen. About 2 ms of processor
+  and under 2 ms of graphics card a frame on an RTX 2080.
 
-The whole app renders in a plain browser (Electron-only `window.dmxBridge` is
-guarded, so the scene + show still run). Serve the **app folder** (the one with
+## The browser preview loop (when Electron isn't an option)
+
+The whole app renders in a plain browser (the Electron-only bridges are
+guarded, so the scene + show still run; saving downloads a file, no video). Serve the **app folder** (the one with
 `src/` and `node_modules/`) and open **`/src/index.html`** — the importmap's
 `../node_modules/...` paths resolve from `src/`. (If you serve one level up,
 as in the old nested layout, the page is `/lightshow-studio/src/index.html`.)
@@ -129,8 +145,8 @@ then revert the `?v=`.
 ### Gotcha 2 — the demo pulses, so single screenshots are unreliable
 The show animates; a random frame may catch a beat trough or beams pointed away.
 Easiest: pause (Space, or the ⏸ button) and click the waveform to seek to a good
-instant — the whole show, laser envelopes included, is a pure function of
-transport time. For raw fixture rendering, expose a temporary debug hook
+instant — the whole show is a pure function of transport time (only moving heads need a
+second to get where they point: play up to the moment instead of jumping there). For raw fixture rendering, expose a temporary debug hook
 (`window.hub`, `window.__dbg`), switch Mode to **external** to freeze the
 engine, and inject a known bright frame with `hub.setChannel/setChannel16`.
 **Remove every `window.__*` hook before finishing** (grep for `window.__` /
@@ -155,16 +171,30 @@ that do `e.target.closest('[data-ws]')` match the **body** for every click —
 that silently swallowed every top-bar button once. Use attribute names the body
 doesn't have (`data-tab`, `data-act`, `data-mode`, …).
 
-### Gotcha 4b — the welcome screen on a fresh profile
-A fresh browser or Electron profile shows the first-run welcome screen over the
-app, and global shortcuts are ignored while it (or the tour) is open. Scripted
-checks should close it first (Esc, or set `localStorage['lss.welcomed']` to
-`'true'` and reload). To test first run again, remove `lss.welcomed` and
-reload.
+### Gotcha 4b — the start screen
+The app opens with the start screen over it, and global shortcuts are ignored while it (or
+the tour, or any dialog) is open. Scripted checks should switch it off
+(`localStorage['lss.startup.welcome'] = 'false'`, which `tools/drive.mjs` does) or close it
+with Esc. To test the very first run, start with an empty profile (`fresh: true`).
 
 ### Gotcha 5 — don't run `python` on this machine
 `python` is the Windows Store stub and hangs waiting for the Store. Use `py -3`
 (or Node) for scripts.
+
+### Gotcha 6 — line endings
+The repo is LF, and `.gitattributes` keeps it so in every checkout, also on GitHub's Windows
+machines (the installer is built there). `git apply` and some editors still write CRLF on this
+PC, and Git Bash's grep doesn't show it: look for `\r` with Node before committing.
+
+### Gotcha 7 — timers and sleeping windows
+Windows rounds `setInterval` up to its 15.6 ms clock: 25 ms becomes 31. And a minimised
+window gets no frames, so anything that must go on (DMX, live Auto) can't hang on
+`requestAnimationFrame` alone.
+
+### Gotcha 8 — native encoders
+WebCodecs says what it can do with `isConfigSupported`, and it differs per PC: ask, then
+fall back. Constant-quality video isn't offered here. How much silence an audio encoder puts
+in front has to be measured (AAC 0, Opus 312 samples in this Electron), not looked up.
 
 ## Packaging & releasing
 
@@ -202,13 +232,21 @@ The logo lives in `src/ui/logo.js`. After changing it run `npm run icons`
 5. Watch it: `https://api.github.com/repos/Royalkiller2222/lightshow-studio/actions/runs?per_page=1`
    (public repo, no auth needed) or the Actions tab; then confirm the release
    page lists the `.exe`.
+
+**A test build** (something to try before the version is finished): on a branch
+(`next`), set the version to `X.Y.Z-beta.N` in both files, commit, push, and tag
+`vX.Y.Z-beta.N`. The same workflow makes a *pre-release* of it, with the notes of
+`## vX.Y.Z`. The updater never offers it (`releases/latest` leaves pre-releases
+out), and whoever runs it is offered X.Y.Z when that comes. `main` only gets
+finished versions: merge the branch when it is one.
+
 If a release run fails, fix, delete the tag (`git push --delete origin vX.Y.Z`,
 `git tag -d vX.Y.Z`) and re-tag the fixed commit.
 
 ## Cleanup discipline (every session)
 
 Before you consider work done:
-- Remove temp debug hooks: `grep -rn "window.__" src/` must be empty.
+- Remove temp debug hooks: `grep -rn "window.__\|window.T\b" src/` must be empty.
 - Remove the preview scaffolding: the `.claude/launch.json` you created (wherever
   the preview tool wanted it — don't delete other files in that `.claude/`) and
   any server script you put inside a project folder.

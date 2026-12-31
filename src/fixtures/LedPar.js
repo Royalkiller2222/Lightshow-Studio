@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { Fixture } from './Fixture.js';
 import { LedParRGB } from './FixtureProfile.js';
 import { createBeamMaterial, createUnitConeGeometry } from '../viz/beam.js';
+import { poolLight } from '../viz/SpotPool.js';
 import { strobeGate } from '../viz/strobe.js';
 
 const bodyMaterial = new THREE.MeshStandardMaterial({
@@ -50,15 +51,7 @@ export class LedPar extends Fixture {
     this.beam.userData.ignorePick = true; // don't grab the fixture by its beam
     this.emitter.add(this.beam);
 
-    this.spot = new THREE.SpotLight(0xffffff, 0, this.beamLength * 2.2, Math.PI / 6, 0.5, 1.0);
-    this.spot.castShadow = false;
-    this.emitter.add(this.spot);
-    this.spotTarget = new THREE.Object3D();
-    scene.add(this.spotTarget);
-    this.spot.target = this.spotTarget;
-
-    this._dir = new THREE.Vector3();
-    this._pos = new THREE.Vector3();
+    this.pool = poolLight({ distance: this.beamLength * 2.2, penumbra: 0.5 });
   }
 
   update(dt) {
@@ -70,7 +63,7 @@ export class LedPar extends Fixture {
 
     this.lensMaterial.color.setRGB(r * level, g * level, b * level);
     this.beam.visible = on;
-    this.spot.visible = on;
+    this.pool.on = on;
     if (!on) return;
 
     const endRadius = Math.tan(THREE.MathUtils.degToRad(this.beamAngle / 2)) * this.beamLength;
@@ -79,12 +72,11 @@ export class LedPar extends Fixture {
     u.uColor.value.setRGB(r, g, b);
     u.uIntensity.value = level * 1.6;
 
-    this.spot.color.setRGB(r, g, b);
-    this.spot.intensity = level * 20;
-    this.spot.angle = THREE.MathUtils.degToRad(this.beamAngle / 2);
-    this.emitter.getWorldPosition(this._pos);
-    this.emitter.getWorldDirection(this._dir);
-    this.spotTarget.position.copy(this._pos).addScaledVector(this._dir, this.beamLength);
+    this.pool.color.setRGB(r, g, b);
+    this.pool.intensity = level * 20;
+    this.pool.angle = THREE.MathUtils.degToRad(this.beamAngle / 2);
+    this.emitter.getWorldPosition(this.pool.pos);
+    this.emitter.getWorldDirection(this.pool.dir);
   }
 
   getPosition(target) {
@@ -106,6 +98,5 @@ export class LedPar extends Fixture {
       if (o.material && o.material !== bodyMaterial) o.material.dispose();
     });
     this.scene.remove(this.root);
-    this.scene.remove(this.spotTarget);
   }
 }

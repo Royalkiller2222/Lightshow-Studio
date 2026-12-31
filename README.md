@@ -2,17 +2,20 @@
 
 # Lightshow Studio
 
-3D light-show designer and DMX previsualizer, built for laser shows. Program
-a show to a song on a timeline, see it in a hazy 3D venue, and send it to a
-real rig over Art-Net / sACN — or let a lighting console drive the 3D view.
+Laser shows that move with your music. Pick a song and the app writes a show
+for it. Change anything you like on a timeline, watch it in a hazy 3D room,
+save it as a video, or perform it live. Moving heads, PARs and other lights can
+join in, over Art-Net / sACN or driven by a lighting console.
+
+![The demo show in Lightshow Studio](guide/img/program.webp)
+
+> **Using the app?** Read the [user guide](guide/README.md). It's also inside
+> the app: press **F1**.
 
 > **Working on the code?** Start with [`CLAUDE.md`](CLAUDE.md) and the
 > [`Docs/`](Docs/) folder — especially [`Docs/DESIGN_DECISIONS.md`](Docs/DESIGN_DECISIONS.md)
 > (the *why* behind the choices) and [`Docs/Roadmap.md`](Docs/Roadmap.md)
 > (what's done and where it's going).
-
-> **Using the app?** Read the [user guide](guide/README.md). It's also inside
-> the app: press **F1**.
 
 ## Install
 
@@ -28,77 +31,47 @@ Windows may say *"Windows protected your PC"* because the installer isn't
 code-signed yet — click **More info → Run anyway**. On first launch Windows
 Firewall asks about network access: allow it, or no DMX leaves the computer.
 
-## A tour of the window
+## What it does
 
-The first time, a welcome screen asks how to start (the **demo show**, an
-**empty venue** or a saved show) and whether you want the **Simple** or **Pro**
-interface, then offers a 5-step tour. Reopen both from **?**. The demo has four
-moving heads sweeping coloured beams through haze and a laser drawing a
-spinning, breathing tunnel; with no song loaded the 16-second demo loops.
+- **A show from a song.** Auto listens to the whole song, finds its beat, its
+  builds, drops and breaks, and writes a show of ordinary clips onto the
+  timeline. Try other moods, more lasers or a new take while it plays, and
+  correct it where it heard a part wrong.
+- **Lasers that look like lasers.** Sheets, beams, fans and tunnels of light in
+  drifting haze: 31 patterns, your own text, and ILDA `.ild` files from other
+  laser software.
+- **Move with the music.** Pulse, spin, sway, strobe… one click each, always on
+  the beat. In **Pro**, every value can also be keyframed, with its curve right
+  under the music.
+- **A timeline like in a music program.** Named tracks, clips you drag, trim,
+  fade, copy and split, markers for the parts of the song, loops, undo.
+- **Save as a video**, with the song, in HD, Full HD or 4K.
+- **Live.** A pad for each part of the song, masters, blackout and full screen.
+  Auto can take over the lasers, also with a DJ or a band: it finds the beat
+  through a microphone.
+- **Other lights.** Moving heads, LED PARs, pixel bars, battens and cold sparks
+  play ready-made or home-made looks, and go out as real DMX.
+- **Your own room and rig.** Drag lasers and lights where you want them, or
+  import a rig from an MVR file, a QLC+ workspace or an xLights sequence.
+- **Simple or Pro.** Simple shows what you need for a good show. Pro adds
+  keyframes, DMX addresses and every other control. Switch any time.
 
-- **Top bar** — the show's name, open/save, undo/redo, the **Build**,
-  **Program** and **Live** workspaces, play/stop with the clock and tempo, the
-  **Simple / Pro** switch, the output status (click it for Art-Net / sACN
-  settings), **Search** (Ctrl+K finds any command) and help.
-- **Build workspace** — drag fixtures from the library into the room (they
-  land as a mirrored pair across the centre line by default). Click a fixture
-  to edit its name, position, facing and DMX address in the inspector on the
-  right. The patch sheet along the bottom lists everything.
-- **Program workspace** — load a song (its tempo and first downbeat are
-  detected; **÷2 / ×2** fix a half- or double-time grid), then drag laser
-  patterns and fixture effects from the library onto the timeline's named
-  tracks (or below them to start a new track). Click a cue to edit it on the
-  right. Laser cues have BEYOND-style Key Effects — size, rotation, position,
-  colour, brightness and more — each one keyframeable with the ◆ buttons;
-  open a laser track to shape the curves right under the music. Laser colours
-  can come from palettes, cycling on the beat. 25 patterns in groups include
-  a Text pattern, and you can import ILDA `.ild` files from other laser
-  software (with their colours and animation). Each laser track plays on all
-  your Laser projectors or just the ones you pick, and each projector has its
-  own size, position, flip and brightness limit. Tracks have
-  mute / solo; markers (M) name the song's sections; Ctrl+wheel zooms.
-- **Live workspace** — perform the show: a pad for each section marker (keys
-  1–9, ← / →, optionally jumping on the next beat or bar), brightness / speed /
-  size masters, **B** for blackout, hold for sparks and **F** for fullscreen.
-  **Auto** (A) lets the music drive the lasers live, from the song or a
-  microphone / line-in, gliding with the sound's sweeps and changing one
-  side's lasers for a sound on that side.
-- **Auto show** — reads the whole song (intro, builds, drops, breaks, repeats
-  and the mood of each part) and writes an editable laser show onto the
-  timeline, with section markers: looks change on phrases, builds rise into
-  a dark beat, drops hit big, and the biggest drop gets the best. The
-  pictures glide up and down with filter sweeps, and a sound that plays on
-  one side changes only the lasers on that side. Pick an
-  overall mood (Euphoric, Dark, Dreamy, Aggressive) or let the music decide,
-  and click any section to change its type or mood before generating.
-- **Import a rig (MVR)** — bring in a plot from grandMA3, Vectorworks, Capture
-  and others: positions, aim, names and patch, with each fixture matched to
-  one of our types (you can change them).
-- **Import a QLC+ workspace** — the rig and a show from QLC+'s Show Manager,
-  turned into timeline cues with the exact timing.
-- **Import an xLights sequence** — each model's effects as cues on your rig,
-  with a timing track as markers.
-- **On the 3D view** — Select / Move / Rotate tools, a camera reset, haze, room
-  light and house light, the laser output preview, and "Hold for sparks".
-  Left-drag orbits, right-drag pans, scroll zooms.
-- **Simple vs Pro** — Simple keeps just the essentials. Pro shows DMX
-  addresses and every advanced control (tucked under "More").
-- **Settings** (the gear, Ctrl+,) — themes (**Dark**, **Blackout** for dark
-  rooms, **Light**, or **Custom** colours), the welcome screen at start-up,
-  reset panels, and updates.
+**Ctrl+K** finds every command in plain words ("make it red", "save video"), and
+**?** shows the shortcuts.
 
-Press **?** for all keyboard shortcuts.
+> Laser clips are drawn on the screen only for now: they aren't sent to real
+> lasers yet.
 
 ## Check the DMX output
 
 Install [QLC+](https://qlcplus.org) (free). With the output set to
 `127.0.0.1`, open QLC+'s DMX monitor on Art-Net universe 1 to watch the
-channels animate at 40 Hz. Switch the app to *Follows a console* (Pro → output
-settings) and QLC+'s faders drive the 3D fixtures instead.
+channels move 40 times a second. Switch the app to *Follows a console* (Pro →
+output settings) and QLC+'s faders drive the 3D fixtures instead.
 
-Demo patch (universe 1): moving heads 1–4 at 1 / 10 / 19 / 28 (Pan, Pan fine,
-Tilt, Tilt fine, Dimmer, R, G, B, Zoom); the cold-spark pair shares 37
-(Trigger > 127 fires, Height). Laser cues are visual-only for now.
+The demo's patch (universe 1): lasers at 1 / 7 / 13, moving heads at
+19 / 28 / 37 / 46 (Pan, Pan fine, Tilt, Tilt fine, Dimmer, R, G, B, Zoom), cold
+sparks at 55 / 57 (Trigger: above 127 fires, Height).
 
 ## Run from source
 
@@ -106,9 +79,10 @@ Tilt, Tilt fine, Dimmer, R, G, B, Zoom); the cold-spark pair shares 37
 2. Double-click **`Start Lightshow.bat`** (first run downloads dependencies),
    or in a terminal: `npm install`, then `npm start`.
 
-`npm test` runs the Art-Net / sACN loopback self-test. `npm run dist` builds
-the installer into `dist/`; `npm run icons` regenerates the icons from the
-logo in `src/ui/logo.js`.
+`npm test` runs the tests: Art-Net / sACN over the loopback, and the parts that
+need no window (Auto, tempo, patterns, moves, show files, the MP4 writer).
+`npm run dist` builds the installer into `dist/`; `npm run icons` regenerates
+the icons from the logo in `src/ui/logo.js`.
 
 ## Releases
 
@@ -120,8 +94,10 @@ publishes the release with that changelog section as its notes.
 
 ## How it works
 
+Plain JavaScript in Electron, with Three.js for the 3D view. No build step.
+
 The renderer owns the **UniverseHub** — the single source of truth for all DMX
-channel state. Writers: the show engine (playing the timeline's cues) in
+channel state. Writers: the show engine (playing the timeline's clips) in
 internal mode, or incoming Art-Net when following a console. Readers: every
 fixture (they only know their patch address and react to channel values, like
 real fixtures on the wire) and the Electron **main process**, which mirrors the
@@ -129,7 +105,7 @@ buffers and sends them on its own steady 40 Hz tick — so a render hitch never
 strobes your rig.
 
 ```
-Show engine (timeline cues)                 External console
+Show engine (timeline clips)                External console
             |                                     |
             v                                     v  (Art-Net in, port 6454)
         UniverseHub  <----------------------------
@@ -138,9 +114,11 @@ Show engine (timeline cues)                 External console
  3D fixtures    Main process ---> Art-Net / sACN out ---> nodes & rig
 ```
 
-Beams are analytic fresnel cone shells (no raymarching) with additive blending,
-ACES tone mapping and bloom. Cost scales with beam pixels on screen, so dozens
-of fixtures run fine on mid-range GPUs.
+Light in haze is drawn as thin planes and cones, not raymarched: laser sheets
+that blaze along their edge, solid beams, and cone shells for the moving heads,
+added up in an HDR picture with bloom. The cost is the pixels the light covers,
+so big shows run on mid-range graphics cards; on a slower computer the view gets
+a little softer to stay smooth.
 
 ## Notes
 

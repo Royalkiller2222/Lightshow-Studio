@@ -40,9 +40,9 @@ export function rgbToHex(rgb) {
 /** True when keyboard focus is in a field that types text (shortcuts stand down). */
 export function isTypingTarget(t) {
   const tag = (t && t.tagName || '').toLowerCase();
-  if (tag === 'textarea' || tag === 'select') return true;
+  if (tag === 'textarea') return true;
   if (tag !== 'input') return !!(t && t.isContentEditable);
-  return t.type !== 'range' && t.type !== 'color' && t.type !== 'button';
+  return !['range', 'color', 'button', 'checkbox', 'radio', 'file'].includes(t.type);
 }
 
 // ---- per-viewer UI preferences (panel sizes, workspace, Simple/Pro, ...) ----

@@ -6,8 +6,8 @@ Lightshow Studio can bring in work from other programs:
 | --- | --- | --- |
 | **ILDA** (`.ild`) | BEYOND, QuickShow, LaserOS and most laser software | Laser patterns, with their colours and animation |
 | **MVR** (`.mvr`) | grandMA3, Vectorworks Spotlight, Capture, Depence and others | Your rig: positions, aim, names and patch |
-| **QLC+** (`.qxw`) | QLC+ | Your rig, and a show from its Show Manager as timeline cues |
-| **xLights** (`.xsq`) | xLights | A sequence's effects as cues on your rig, and a timing track as markers |
+| **QLC+** (`.qxw`) | QLC+ | Your rig, and a show from its Show Manager as clips on the timeline |
+| **xLights** (`.xsq`) | xLights | A sequence's effects as clips on your rig, and a timing track as markers |
 
 Every import is a single edit, so **Ctrl+Z undoes it**.
 
@@ -19,14 +19,14 @@ can pick several files at once (up to 20 MB each).
 
 - Formats 0, 1, 2, 4 and 5 are read: 2D and 3D frames, with palette colours
   and true colour.
-- Imported patterns keep **their own colours**. The cue's Colour tints them,
+- Imported patterns keep **their own colours**. The clip's colour tints them,
   and white leaves them as they are.
-- Animated files play their frames in order. Set the speed with the cue's
+- Animated files play their frames in order. Set the speed with the clip's
   **Frame rate**.
 - Imported patterns are **saved inside the show file**, so the show still
   works on another computer.
 - To remove one from the show, click the **×** on its thumbnail. A pattern
-  that cues still use can't be removed: change or delete those cues first.
+  that clips still use can't be removed: change or delete those clips first.
 
 ## Rigs: MVR, QLC+ and xLights
 
@@ -90,9 +90,9 @@ overlap. When they would, the dialog warns you and picks **Re-patch**.
   - "laser" → lasers
   - "spark" → cold sparks
   - anything else → pixel bars
-- Each model becomes a track, and every effect a cue in its palette colours.
+- Each model becomes a track, and every effect a clip in its palette colours.
   Color Wash fades, Bars and similar effects chase, Twinkle flickers, VU
-  Meter follows the bass, and Lasers become laser cues.
+  Meter follows the bass, and Lasers become laser clips.
 - **Markers**: pick a timing track, such as sections or lyrics. A "Beats"
   timing track also sets the BPM when no song is loaded.
 

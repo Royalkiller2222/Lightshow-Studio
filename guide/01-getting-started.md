@@ -5,11 +5,7 @@
 1. Download **`LightshowStudio-Setup-x.y.z.exe`** from the
    [latest release](https://github.com/Royalkiller2222/Lightshow-Studio/releases/latest).
 2. Run it. It installs for your Windows user (no admin rights needed), adds
-   Start-menu and desktop shortcuts, and opens the app. Running a newer
-   installer later updates the app in place.
-
-After that, the app checks for new versions itself, once a week, and can
-download and install them for you (see [Settings and updates](11-settings.md#updates)).
+   Start-menu and desktop shortcuts, and opens the app.
 
 Windows may say **"Windows protected your PC"** because the installer isn't
 code-signed yet. Click **More info → Run anyway**.
@@ -17,102 +13,97 @@ code-signed yet. Click **More info → Run anyway**.
 On first launch, Windows Firewall asks whether the app may use the network.
 Allow it if you want to send DMX to real lights.
 
-## The welcome screen
+After that, the app looks for new versions itself, once a week (see
+[Settings and updates](11-settings.md#updates)).
 
-The first time you open the app, a welcome screen asks two things:
+## The start screen
 
-- **How to start**: the **Demo show**, an **Empty venue**, or **Open** a show
-  you saved before.
-- **Simple or Pro**: how much of the interface to show (see below). You can
-  switch at any time in the top bar.
+![The start screen](img/start.webp)
 
-Tick **Show me around** for a 5-step tour of the window. Both the welcome
-screen and the tour can be opened again from **?** in the top bar.
+- **Make a show from a song** is the quickest way in: choose a song and get a
+  finished laser show, playing. See [Your first show](02-your-first-show.md).
+- **Watch the demo** plays a finished show with a song of its own. Look
+  around in it and change things; you can't break anything.
+- **Start empty** gives you a bare room and an empty timeline.
+- **Open a show…** opens a file you saved. Shows you worked on recently are
+  listed above it.
+- **Simple** or **Pro** sets how much of the interface you see (more on that
+  below).
 
-![The welcome screen](img/welcome.png)
-
-The demo has four moving heads sweeping coloured beams through haze, and a
-laser drawing a spinning, breathing tunnel. With no song loaded, the
-16-second demo loops.
+**Show me around** gives you a short tour of the window. The start screen comes
+back from **?** in the top bar.
 
 ## The window
 
-![The parts of the window](img/window.png)
+![The parts of the window](img/window.webp)
 
-- **Top bar**, left to right:
-  - the show's name, Open, Save, Undo and Redo
-  - the three **workspaces**: Build, Program and Live
-  - Play/pause, Stop, the clock and the tempo (BPM)
-  - the **Simple / Pro** switch
-  - the **output pill**, which shows where DMX is going (click it to change)
-  - **Search** (Ctrl+K)
-  - the **gear** for [Settings](11-settings.md): theme, start-up, updates
-  - **?** for shortcuts, the tour and this guide
-- **Library** (left): what you can add. That's fixtures in Build, and laser
-  patterns, looks and effects in Program.
-- **3D view** (centre): the venue, with your rig and the show playing in haze.
-- **Inspector** (right): edits whatever you selected, such as a fixture, a cue,
-  a track or a marker. With nothing selected it shows the venue (Build) or
-  the show (Program).
-- **Bottom area**: the patch sheet in Build, the timeline in Program.
+- **Top bar**, left to right: the show's name, Open, Save, Undo and Redo; the
+  three workspaces; Play, Stop, the clock and the tempo; **Simple / Pro**;
+  Search; Settings (the gear); Help (**?**).
+- **Library** (left): what you can add. Lasers and lights in Build, laser
+  patterns and looks in Program.
+- **3D view** (middle): the room, with your show playing in haze.
+- **Inspector** (right): edits whatever you clicked last.
+- **Timeline** (bottom): your show, from left to right.
 
-Drag the borders between panels to resize them. Each panel's header has a
-button to hide it. Search (Ctrl+K) can show it again.
+Drag the borders between panels to make them bigger or smaller. The button in
+a panel's header hides it; double-click the border to bring it back.
 
 ### The three workspaces
 
 | Workspace | What it's for | Keys |
 | --- | --- | --- |
-| **Build** | Set up the venue and the rig: place fixtures, patch them | Ctrl+1 |
-| **Program** | Write the show on a timeline, to a song | Ctrl+2 |
-| **Live** | Play the show: jump between sections, masters, blackout, Auto | Ctrl+3 |
+| **Build** | Put lasers and lights in the room | Ctrl+1 |
+| **Program** | Make the show, to a song | Ctrl+2 |
+| **Live** | Play it for people: jump between parts, blackout, Auto | Ctrl+3 |
 
 ## Simple and Pro
 
-- **Simple** shows only the essentials.
-- **Pro** adds DMX addresses, exact times and every advanced control. Many of
-  those sit under a **More** heading that you can open and close.
+- **Simple** shows what you need to make a good show.
+- **Pro** adds keyframes, DMX addresses, exact times and every other control.
 
-Nothing is lost when you switch. Pro-only settings keep their values, and the
-show plays the same either way.
+Switch whenever you like, in the top bar. Nothing is lost: the show plays the
+same either way.
 
-## Moving around the 3D view
+## Looking around the 3D view
 
-- **Left-drag** orbits the camera, **right-drag** pans and **scroll** zooms.
-- The camera button in the view's toolbar resets the view.
-- The same toolbar has the **Select**, **Move** and **Rotate** tools (V, X, C).
-- Use **Haze**, **Room light** and **House light** to change how the room looks.
-  Beams only show where there's haze for them to light up.
+- **Audience** stands you in the crowd, **Overview** looks into the room from
+  outside, and **Top** shows the plan.
+- **Left-drag** orbits, **right-drag** moves sideways and **scroll** zooms.
+- The two sliders set the **haze** and the **room light**. Beams only show where
+  there's haze for them to light up. The lamp button floods the room so you
+  can see the rig.
+- **F** shows the 3D view alone, over the whole screen. F or Esc brings the
+  window back.
 
 ## Search: every command in one box
 
-Press **Ctrl+K** and type a few letters. Search finds every command in the
-app, for example:
+Press **Ctrl+K** and say what you want in your own words, such as "red",
+"make it spin", "save video" or "add a laser". Use **↑ / ↓** to choose and
+**Enter** to run it. "Make it red" changes the clip you selected, or else the
+lasers you see right now. A question brings up the page of this guide that
+answers it.
 
-- add a fixture, a pattern or a look
-- go to a marker
-- switch workspace
-- import a file
-- open the output settings
-
-Use **↑ / ↓** to choose a command and **Enter** to run it.
-
-![Search with Ctrl+K](img/search.png)
+![Search with Ctrl+K](img/search.webp)
 
 ## Saving and opening
 
-- **Ctrl+S** saves the show as a `.json` file.
-- **Ctrl+O** opens one.
+- **Ctrl+S** saves the show. The first time it asks where; after that it writes
+  to the same file.
+- **Ctrl+Shift+S** saves it under another name.
+- **Ctrl+O** opens a show.
 
-A show file holds the rig, the venue, the timeline, palettes, imported laser
-patterns and Auto settings.
+If you open another show or close the app with unsaved changes, it asks first.
+And while you work, a **safety copy** is kept: if the app or the PC goes down,
+you're offered your work back at the next start.
 
-**The song itself is not stored in the show file**, only its name. After
-opening a show, load the same song again in Program (**Load song**) to hear
-it. Auto's section edits come back once the same song is loaded.
+**The song isn't inside the show file**, only its name. On your own PC the app
+remembers where the song is and loads it with the show. If you move the song,
+or give the show to someone else, put the song next to the show file, or use
+**Find the song…** when the app asks.
 
 Everything you change can be undone: **Ctrl+Z** undoes and **Ctrl+Y** redoes.
-The Live masters and blackout are the exception. They are performance
-controls, so they aren't saved and aren't undone.
+(The masters and blackout in Live are the exception. They are for performing,
+so they aren't saved or undone.)
 
 Next: [Your first show](02-your-first-show.md)

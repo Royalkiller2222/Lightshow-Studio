@@ -24,24 +24,26 @@ check('sACN framing flags/length', sacn.packet.readUInt16BE(38) === (0x7000 | 60
 check('sACN DMP flags/length', sacn.packet.readUInt16BE(115) === (0x7000 | 523));
 check('sACN property count 513', sacn.packet.readUInt16BE(123) === 513);
 
-// --- Art-Net round trip over localhost ---
-const TEST_UNIVERSE = 3;
-const payload = new Uint8Array(512);
-for (let i = 0; i < 512; i++) payload[i] = (i * 7 + 13) & 0xff;
+// --- Art-Net round trip over localhost: three universes in one go, like the
+// app's output tick sends them, each with its own data ---
+const UNIVERSES = [1, 2, 300];
+const payloads = new Map(UNIVERSES.map((u, k) => [u, Uint8Array.from({ length: 512 }, (_, i) => (i * 7 + 13 + k * 50) & 0xff)]));
+const seen = new Map();
 
 const timeout = setTimeout(() => {
-  check('Art-Net round trip (timed out)', false);
+  check(`Art-Net round trip (timed out; got ${[...seen.keys()].join(', ') || 'nothing'} — is the app running? It uses the same port)`, false);
   finish();
 }, 3000);
 
-let receiver;
+let receiver, done = false;
 try {
   receiver = new ArtNetReceiver((universe, data) => {
+    if (done || seen.has(universe)) return;
+    seen.set(universe, Uint8Array.from(data));
+    if (seen.size < UNIVERSES.length && [...seen.keys()].every((u) => payloads.has(u))) return;
     clearTimeout(timeout);
-    check('Art-Net universe id round trip', universe === TEST_UNIVERSE);
-    let same = data.length === 512;
-    for (let i = 0; same && i < 512; i++) same = data[i] === payload[i];
-    check('Art-Net 512-byte payload round trip', same);
+    check('Art-Net: every universe arrives', UNIVERSES.every((u) => seen.has(u)));
+    check('Art-Net: each with its own 512 channels', UNIVERSES.every((u) => seen.get(u)?.length === 512 && seen.get(u).every((v, i) => v === payloads.get(u)[i])));
     finish();
   });
 } catch (e) {
@@ -50,9 +52,10 @@ try {
 }
 
 const sender = new ArtNetSender('127.0.0.1');
-const sendTimer = setInterval(() => sender.send(TEST_UNIVERSE, payload), 50);
+const sendTimer = setInterval(() => { for (const [u, data] of payloads) sender.send(u, data); }, 50);
 
 function finish() {
+  done = true;
   clearInterval(sendTimer);
   sender.close();
   sacn.close();

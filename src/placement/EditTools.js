@@ -2,7 +2,7 @@
 //
 // - Click a fixture's body to select it; it (and its mirror twin) tint blue.
 // - Move mode shows a translate gizmo (X/Y/Z arrows), snapped to the grid.
-// - Rotate mode shows X/Y/Z rings snapped to 45°.
+// - Rotate mode shows X/Y/Z rings snapped to 15°.
 // Transforms drive the live fixture via its setPosition/setRotation, and the
 // mirror twin follows symmetrically (mirrored x, negated yaw and roll).
 // onSelect(fx|null) tells the inspector and patch sheet what is selected.
@@ -42,7 +42,7 @@ export class EditTools {
 
     this.tc = new TransformControls(camera, canvas);
     this.tc.setTranslationSnap(grid);
-    this.tc.setRotationSnap(THREE.MathUtils.degToRad(45));
+    this.tc.setRotationSnap(THREE.MathUtils.degToRad(15));
     this.tc.setSize(0.9);
     this.tc.visible = false;
     this.tc.enabled = false;
@@ -111,12 +111,16 @@ export class EditTools {
   }
 
   _clearSelection() {
+    this._drop();
     this._clearHighlight();
     this.selected = null;
     this.tc.detach();
     this.tc.visible = false;
     this.tc.enabled = false;
   }
+
+  /** End a gizmo drag that's under way (Esc, Del, another tool): a gizmo taken away in the middle of one would leave the camera locked. */
+  _drop() { if (this.tc.dragging) this.tc.pointerUp(null); }
 
   /** Re-sync the gizmo after the fixture was moved some other way (inspector, undo). */
   refresh() {
@@ -134,6 +138,7 @@ export class EditTools {
   }
 
   _attachGizmo() {
+    this._drop();
     if (!this.selected || this.mode === 'select') {
       this.tc.detach();
       this.tc.visible = false;

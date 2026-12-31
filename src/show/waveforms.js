@@ -13,11 +13,13 @@ export const SHAPES = [
 
 // Beat-division choices: cycle length in beats (4 = one bar at 4/4).
 export const DIVISIONS = [
+  { key: 16, label: '4 bars' },
+  { key: 8, label: '2 bars' },
   { key: 4, label: '1 bar' },
-  { key: 2, label: '1/2' },
+  { key: 2, label: '2 beats' },
   { key: 1, label: '1 beat' },
-  { key: 0.5, label: '1/8' },
-  { key: 0.25, label: '1/16' },
+  { key: 0.5, label: '½ beat' },
+  { key: 0.25, label: '¼ beat' },
 ];
 
 export const FANS = [

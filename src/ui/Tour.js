@@ -19,17 +19,17 @@ export const TOUR_STEPS = [
   {
     ws: 'build', target: '#left', panel: 'left',
     title: 'Build: add fixtures',
-    body: 'Drag a moving head, laser or spark machine from this library into the 3D room. Click a fixture to select it; <b>X</b> moves it and <b>C</b> rotates it.',
+    body: 'Drag a laser, a moving head or a spark machine from this library into the 3D room. Click one to select it; <b>X</b> moves it and <b>C</b> turns it. A selected laser shows where it points.',
   },
   {
     ws: 'program', target: '#bottom', panel: 'bottom',
     title: 'Program: the timeline',
-    body: 'Load a song and its tempo is detected. Drag a laser pattern or a look from the library onto a track. Each clip plays for as long as it is, on the beat grid.',
+    body: 'Load a song and press <b>Auto show</b> for a first version, or drag laser patterns from the library to where you want them. Each clip plays for as long as it is. Drag it to move it, its ends to change its length.',
   },
   {
     ws: 'program', target: '#right', panel: 'right',
     title: 'Edit what you select',
-    body: 'Whatever you click — a clip, a track, a fixture — is edited here. Nothing selected shows the show or venue settings. <kbd>Ctrl</kbd> + <kbd>Z</kbd> undoes anything.',
+    body: 'Whatever you click is edited here. For a laser clip: pick a colour, then switch on how it should <b>move with the music</b> (Pulse, Spin, Sway…). <kbd>Ctrl</kbd> + <kbd>Z</kbd> undoes anything.',
   },
   {
     ws: 'live', target: '#left', panel: 'left',

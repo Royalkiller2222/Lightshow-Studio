@@ -25,12 +25,12 @@ export function autoForm(s, { palettes = [], projectors = 1, live = false } = {}
     ${live ? '' : row('Mood', `<select data-auto="mood" aria-label="Mood">${MOODS.map((m) => `<option value="${m.key}"${s.mood === m.key ? ' selected' : ''}>${esc(m.label)}</option>`).join('')}</select>`, '', 'The feeling of the show. From the music: every section gets its own mood (energy and how bright or dark it sounds). A chosen mood sets the colours, the patterns that suit it and the pace everywhere')}
     ${row('Intensity', seg('intensity', INTENSITIES, 'Intensity'), '', 'How energetic Auto is: more movement, faster changes and higher-energy patterns')}
     ${row('Change', `<select data-auto="every" aria-label="How often the pattern changes">${CHANGE_RATES.map((r) => `<option value="${r.key}"${s.every === r.key ? ' selected' : ''}>${r.key === 'auto' ? 'With the music' : `Every ${r.label}`}</option>`).join('')}</select>`, live ? 'pro' : '', 'How often the pattern changes. With the music: often in drops, rarely in calm parts')}
-    ${row('Colours', `<select data-auto="palette" aria-label="Colours">${[`<option value="auto"${s.palette === 'auto' ? ' selected' : ''}>${live ? 'By mood (Ice, Fire, Club)' : `By mood (${Object.values(MOOD_PALETTES).map((p) => p.name).join(', ')})`}</option>`, ...palettes.map((p) => `<option value="${esc(p.id)}"${s.palette === p.id ? ' selected' : ''}>${esc(p.name)}</option>`)].join('')}</select>`, live ? 'pro' : '', 'Which palette Auto cycles through')}
+    ${row('Colours', `<select data-auto="palette" aria-label="Colours">${[`<option value="auto"${s.palette === 'auto' ? ' selected' : ''}>By mood (${Object.values(MOOD_PALETTES).map((p) => p.name).join(', ')})</option>`, ...palettes.map((p) => `<option value="${esc(p.id)}"${s.palette === p.id ? ' selected' : ''}>${esc(p.name)}</option>`)].join('')}</select>`, live ? 'pro' : '', 'The palette Auto takes its colours from')}
     ${row('Patterns', `<span class="auto-chips">${AUTO_GROUPS.map((g) => `<label class="chip"><input type="checkbox" data-auto="groups" value="${g.key}" ${s.groups.includes(g.key) ? 'checked' : ''} />${esc(g.label)}</label>`).join('')}${hasImports ? `<label class="chip"><input type="checkbox" data-auto="imported" ${s.imported ? 'checked' : ''} />Imported</label>` : ''}</span>`, live ? 'pro' : '', 'Which pattern groups Auto may use (Text is never used)')}
-    ${projectors > 1 ? `<div class="${live ? 'pro' : ''}">${sw('alternate', 'Pairs', 'The projectors on the left and the ones on the right get different patterns, spinning opposite ways')}</div>` : ''}
+    ${projectors > 1 ? `<div class="${live ? 'pro' : ''}">${sw('alternate', 'Side parts', 'In the big moments the lasers at the sides get parts of their own: they frame the picture, or answer each other. Off: every laser always draws the same')}</div>` : ''}
     <div class="${live ? 'pro' : ''}">${sw('sweeps', 'Follow sweeps', 'When the sound sweeps brighter or duller (a filter opening, a riser, a note falling away), the pictures glide up or down with it')}</div>
     <div class="${live ? 'pro' : ''}">${sw('stereo', 'Follow sides', projectors > 1
-      ? 'When a sound plays on one side only, just the lasers on that side change, until the sound is back in the middle (needs Pairs; without it the pictures lean towards the sound)'
+      ? 'When a sound plays on one side only, just the lasers on that side change, until the sound is back in the middle (needs Side parts; without it the pictures lean towards the sound)'
       : `When a sound plays on one side only, the picture leans towards it until the sound is back in the middle. With two or more projectors, just the ones on that side change${live ? '. Song only' : ''}`)}</div>
     ${live ? '' : sw('markers', 'Markers', 'Add a marker for each section found (they become pads in Live)')}
   </div>`;
@@ -63,7 +63,7 @@ export class AutoPanel {
   /**
    * deps: getSettings(), setSettings(s), isOn(), toggle(), onPregenerate(),
    *       palettes(), projectors(), director() (the LiveDirector or null),
-   *       level() (0..1 input level now), hasSong()
+   *       hasSong(), heardTempo() (BPM it hears in the sound input, 0 = none yet)
    */
   constructor(root, deps) {
     this.root = root;
@@ -77,7 +77,7 @@ export class AutoPanel {
         <span class="lv-meter"><span data-role="meter"></span></span>
       </button>
       <div data-role="form"></div>
-      <button type="button" class="btn lv-big" data-act="pregen" title="Analyse the whole song and write an editable laser show onto the timeline">${icon('program')}Pregenerate a show…</button>`;
+      <button type="button" class="btn lv-big" data-act="pregen" title="Listen to the whole song and write a laser show onto the timeline that you can change">${icon('program')}Write a show from the song…</button>`;
     root.addEventListener('click', (e) => {
       const act = e.target.closest('[data-act]')?.dataset.act;
       if (act === 'auto') this.d.toggle();
@@ -109,12 +109,15 @@ export class AutoPanel {
     const s = this.d.getSettings();
     let text;
     if (!on) text = 'Off — the timeline plays';
-    else if (dir && dir.heard > 1.5) text = s.source === 'input' ? 'No sound from the input — following the beat' : (this.d.hasSong() ? 'Press play — following the beat' : 'No song — following the beat');
-    else if (dir) text = `${dir.status} · ${patternByKey(dir.patterns[0])?.label || ''}`;
+    else if (dir && dir.silent && !dir.following) text = s.source === 'input' ? 'No sound from the input — following the beat' : (this.d.hasSong() ? 'Press play — following the beat' : 'No song — following the beat');
+    else if (dir) {
+      const bpm = s.source === 'input' ? this.d.heardTempo() : 0;
+      text = `${dir.status} · ${patternByKey(dir.patterns[0])?.label || 'dark'}${bpm ? ` · ${bpm} BPM` : ''}`;
+    }
     else text = 'Starting…';
     const st = this.root.querySelector('[data-role="status"]');
     if (st.textContent !== text) st.textContent = text;
-    const lv = on && dir ? Math.min(1, dir.fast) : 0;
+    const lv = on && dir ? dir.level : 0;
     this.root.querySelector('[data-role="meter"]').style.width = `${Math.round(lv * 100)}%`;
   }
 }

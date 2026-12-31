@@ -18,7 +18,9 @@ export class Atmosphere {
     this.listeners = new Set();
     this.haze = 0.6;
     this.brightness = 0.9;
-    this.house = false;
+    this.house = false;      // is it on right now?
+    this.houseMode = false;  // what the show says: true, false or 'task'
+    this.building = false;
     this.setHaze(this.haze);
     this.setBrightness(this.brightness);
   }
@@ -40,8 +42,17 @@ export class Atmosphere {
     this._emit();
   }
 
+  /** on: true, false, or 'task': on while you build and off for the show (a new, empty venue; until somebody switches it). */
   setHouse(on) {
-    this.house = !!on;
+    this.houseMode = on === 'task' ? 'task' : !!on;
+    this._syncHouse();
+  }
+
+  /** Is the user building the rig, or watching the show? */
+  setBuilding(on) { this.building = on; this._syncHouse(); }
+
+  _syncHouse() {
+    this.house = this.houseMode === 'task' ? this.building : this.houseMode;
     this.houseLight.setOn(this.house);
     this._emit();
   }

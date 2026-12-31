@@ -1,14 +1,29 @@
 // Electron main process: opens the window and runs DMX hardware I/O on a
 // steady 40 Hz tick, independent from the renderer's frame rate (mirrors the
 // dedicated-thread design from the Unity version). "Check for updates" lives
-// in updater.js.
+// in updater.js; opening, saving and looking after show files in show-files.js;
+// writing a recorded show to a video file in video-file.js.
 
 'use strict';
+
+process.env.UV_THREADPOOL_SIZE ??= '12'; // file work and host names share these threads: a server that doesn't answer keeps some of them
 
 const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const path = require('path');
 const { ArtNetSender, ArtNetReceiver, SacnSender } = require('./dmx-io.js');
 const { registerUpdater } = require('./updater.js');
+const { registerShowFiles, guardWindow } = require('./show-files.js');
+const { registerVideoFile, dropVideo, videoState } = require('./video-file.js');
+
+// Only one at a time: two of them would share one safety copy, send two shows to
+// the same lights and fight over the Art-Net port. A second start shows the first.
+if (!app.requestSingleInstanceLock()) { app.quit(); return; }
+app.on('second-instance', () => {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.focus();
+});
+app.on('will-quit', () => app.releaseSingleInstanceLock()); // (a file thread can keep us in memory a while: the next start mustn't wait for it)
 
 let win = null;
 let artnetIn = null;
@@ -39,9 +54,12 @@ function createWindow() {
     icon: path.join(__dirname, 'src', 'assets', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
+      backgroundThrottling: false, // the show runs on (and drives real lights) while the window is minimised
     },
   });
   win.removeMenu();
+  guardWindow(win, videoState); // asks before closing with unsaved changes, or in the middle of a video
+  win.webContents.on('render-process-gone', dropVideo);
   // Web links (the user guide's, say) open in the system browser, never in an
   // app window; the app window itself never navigates away from the app.
   const isWeb = (url) => /^https?:\/\//i.test(url);
@@ -59,6 +77,8 @@ function createWindow() {
 
 app.whenReady().then(() => {
   registerUpdater();
+  registerShowFiles();
+  registerVideoFile(() => win);
   createWindow();
 
   // Art-Net input: lets any console drive the visualizer (External mode).
@@ -73,14 +93,22 @@ app.whenReady().then(() => {
     console.warn('Art-Net input unavailable (port 6454 busy?):', e.message);
   }
 
-  // 40 Hz hardware output tick.
-  outputTick = setInterval(() => {
+  // 40 Hz hardware output tick. Windows timers are coarse (a plain 25 ms
+  // interval fires every 31), so each one is set to when it is due. (By a clock
+  // that only runs forward: setting the PC's clock back must not stop the lights.)
+  let due = performance.now();
+  const tick = () => {
+    due += 25;
+    const now = performance.now();
+    if (due < now - 100) due = now; // (the PC slept)
+    outputTick = setTimeout(tick, Math.max(1, due - now));
     if (!config.output || config.mode !== 'internal') return;
     for (const [id, data] of universes) {
       artnetOut.send(id, data);
       if (config.sacn) sacnOut.send(id, data);
     }
-  }, 25);
+  };
+  outputTick = setTimeout(tick, 25);
 });
 
 ipcMain.on('dmx:universes', (_e, list) => {
@@ -100,7 +128,7 @@ ipcMain.on('app:background', (_e, hex) => {
 app.on('window-all-closed', () => {
   // Stop the output tick before closing sockets, or the next tick would call
   // send() on a closed dgram socket and crash the main process on the way out.
-  if (outputTick) { clearInterval(outputTick); outputTick = null; }
+  if (outputTick) { clearTimeout(outputTick); outputTick = null; }
   artnetOut.close();
   sacnOut.close();
   if (artnetIn) artnetIn.close();

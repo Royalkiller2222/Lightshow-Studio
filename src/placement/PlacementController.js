@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { placementPoints } from './placement.js';
 
 export class PlacementController {
-  constructor({ canvas, camera, controls, scene, fixtures, fixtureType, onPlace, grid = 0.5, trussY = 5.4, getMirror = () => true }) {
+  constructor({ canvas, camera, controls, scene, fixtures, fixtureType, onPlace, room, grid = 0.5, trussY = 5.4, getMirror = () => true }) {
     this.canvas = canvas;
     this.camera = camera;
     this.controls = controls;
@@ -15,6 +15,7 @@ export class PlacementController {
     this.fixtures = fixtures; // same array app mutates; stays current
     this.fixtureType = fixtureType;
     this.onPlace = onPlace;
+    this.room = room; // { size } — things land inside it
     this.grid = grid;
     this.trussY = trussY;
     this.getMirror = getMirror;
@@ -72,9 +73,10 @@ export class PlacementController {
   _showPreview(point, mirror) {
     const pts = placementPoints(point, { mirror, grid: this.grid });
     this.preview.visible = true;
-    this.discA.position.set(pts[0].x, 0.02, pts[0].z);
+    const y = Math.max(0.02, point.y);
+    this.discA.position.set(pts[0].x, y, pts[0].z);
     this.discB.visible = pts.length > 1;
-    if (pts.length > 1) this.discB.position.set(pts[1].x, 0.02, pts[1].z);
+    if (pts.length > 1) this.discB.position.set(pts[1].x, y, pts[1].z);
     this.centerLine.visible = mirror;
   }
 
@@ -89,10 +91,19 @@ export class PlacementController {
     return this._ndc;
   }
 
-  _floorPoint(e) {
+  /**
+   * Where a fixture dropped here goes: under the mouse at the height it hangs
+   * (truss) or stands (floor), and always inside the room.
+   */
+  _point(e, onTruss) {
     this.raycaster.setFromCamera(this._ndcFrom(e), this.camera);
-    const p = this.raycaster.ray.intersectPlane(this.floor, this._hit);
-    return p ? { x: p.x, y: 0, z: p.z } : null;
+    const ray = this.raycaster.ray, y = onTruss ? this.trussY : 0;
+    this.floor.constant = -y;
+    // (looking up at a truss, or down past it, the ray may miss that height: take the floor under the mouse, else straight ahead)
+    let p = ray.intersectPlane(this.floor, this._hit);
+    if (!p) { this.floor.constant = 0; p = ray.intersectPlane(this.floor, this._hit) || ray.at(8, this._hit); }
+    const { width, depth } = this.room.size, in_ = (v, half) => Math.max(-half, Math.min(half, v));
+    return { x: in_(p.x, Math.floor(width - 0.6) / 2), y, z: in_(p.z, Math.floor(depth - 0.6) / 2) };
   }
 
   // ---- drag-in placement ----
@@ -102,24 +113,19 @@ export class PlacementController {
     if (!this._pendingType) { this._hidePreview(); return; }
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
-    const fp = this._floorPoint(e);
-    if (!fp) return this._hidePreview();
-    const type = this._pendingType ? this.fixtureType(this._pendingType) : null;
-    fp.y = type && type.onTruss ? this.trussY : 0;
-    this._showPreview(fp, this.getMirror());
+    this._showPreview(this._point(e, !!this.fixtureType(this._pendingType)?.onTruss), this.getMirror());
   }
 
   _onDrop(e) {
+    if (!this._pendingType) return; // not a fixture
     e.preventDefault();
-    const key = (e.dataTransfer && e.dataTransfer.getData('text/plain')) || this._pendingType;
+    const key = this._pendingType;
     this._pendingType = null;
     this._hidePreview();
 
     const type = this.fixtureType(key);
-    const fp = this._floorPoint(e);
-    if (!type || !fp) return;
-    fp.y = type.onTruss ? this.trussY : 0;
-    const pts = placementPoints(fp, { mirror: this.getMirror(), grid: this.grid });
+    if (!type) return;
+    const pts = placementPoints(this._point(e, type.onTruss), { mirror: this.getMirror(), grid: this.grid });
     this.onPlace(key, pts);
   }
 }

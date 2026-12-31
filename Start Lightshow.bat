@@ -34,8 +34,8 @@ if not exist node_modules\electron\dist\electron.exe (
 )
 
 if not exist node_modules\electron\dist\electron.exe (
-  echo [ERROR] Electron runtime missing - run "Diagnose and Repair.bat"
-  echo and send the report to Claude.
+  echo [ERROR] The Electron runtime is missing. Check the internet connection,
+  echo delete the node_modules folder and start this again.
   pause
   exit /b 1
 )

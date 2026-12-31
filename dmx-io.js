@@ -48,7 +48,8 @@ class ArtNetSender {
     this.packet.set(data.subarray(0, 512), 18);
 
     try {
-      this.socket.send(this.packet, ARTNET_PORT, this.target);
+      // (a copy: the socket reads it later, when this.packet may already hold the next universe)
+      this.socket.send(Buffer.from(this.packet), ARTNET_PORT, this.target);
     } catch (_) {
       // socket closed mid-shutdown
     }
@@ -118,7 +119,7 @@ class SacnSender {
     p.writeUInt16BE(513, 123);                  // property count (start code + 512)
     p[125] = 0x00;                              // DMX start code
 
-    this.seq = 0;
+    this.seq = new Map(); // per-universe sequence counters: receivers drop packets that seem out of order
     this.ready = false;
     this.socket = dgram.createSocket('udp4');
     this.socket.on('error', (e) => console.warn('[sacn out]', e.message));
@@ -136,15 +137,16 @@ class SacnSender {
   send(universe, data) {
     if (!this.ready) return;
     if (universe < 1 || universe > 63999) return;
-    this.seq = (this.seq + 1) & 0xff;
-    this.packet[111] = this.seq;
+    const s = ((this.seq.get(universe) ?? -1) + 1) & 0xff;
+    this.seq.set(universe, s);
+    this.packet[111] = s;
     this.packet.writeUInt16BE(universe, 113);
     this.packet.fill(0, 126);
     this.packet.set(data.subarray(0, 512), 126);
 
     const group = `239.255.${(universe >> 8) & 0xff}.${universe & 0xff}`;
     try {
-      this.socket.send(this.packet, SACN_PORT, group);
+      this.socket.send(Buffer.from(this.packet), SACN_PORT, group); // (a copy, see ArtNetSender)
     } catch (_) {
       // socket closed mid-shutdown
     }

@@ -110,7 +110,7 @@ export function effectLayers(name, settings, type, dur) {
   if (n === 'strobe') return [['i-wave', { shape: 'square', duty: 0.2, sync: false, rate: 10, size: bright, base: 0 }], ['c-static', { color: c1 }]];
   if (n === 'fire') return [['i-wave', { shape: 'random', sync: false, rate: 8, size: bright, base: bright * 0.5, spread: 1 }], ['c-two', { color: [1, 0.15, 0], color2: [1, 0.55, 0], shape: 'random', sync: false, rate: 6, spread: 1 }]];
   if (n === 'vu meter') return [['i-audio', { band: 'bass', size: bright, base: 0.04 }], colour];
-  if (n === 'moving head') return [['i-flat', { size: bright }], ['c-static', { color: c1 }], ['p-wave', { shape: 'sine', sync: true, division: 4, size: 0.6, tilt: 0.6, spread: 1 }]];
+  if (n === 'moving head') return [['i-flat', { size: bright }], ['c-static', { color: c1 }], ['p-wave', { shape: 'sine', sync: true, division: 8, size: 0.2, tilt: 0.6, spread: 1 }]];
   if (RAINBOW.test(n) || colors.length > 3) return [['i-flat', { size: bright }], ['c-rainbow', { sync: true, division: 4, spread: 1 }]];
   if (CHASE.test(n)) return [['i-chase', { sync: true, division: 0.5, size: bright, base: 0.05 }], colour];
   if (FLICKER.test(n)) return [['i-wave', { shape: 'random', sync: true, division: 0.25, size: bright, base: 0.1, spread: 1 }], colour];

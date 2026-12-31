@@ -72,7 +72,8 @@ export function readQlc(text) {
 }
 
 // ------------------------------------------------------------- the rig
-const kindKey = (f) => `${f.manufacturer} ${f.model}`.trim().toLowerCase() || 'fixture';
+// ("Generic Generic" is QLC+'s name for a plain fixture; only its mode says what it is)
+const kindKey = (f) => `${f.manufacturer} ${f.model}${/^generic$/i.test(f.model) ? ` ${f.mode}` : ''}`.trim().toLowerCase() || 'fixture';
 function kindLabel(f) {
   const m = f.model || 'Fixture';
   if (/^generic$/i.test(m)) return `Generic ${f.mode || 'fixture'}`.trim(); // "Generic Dimmer"
@@ -287,7 +288,7 @@ export function convertShow(ws, showId, groupOf) {
       const params = {
         sync: false,
         rate: hz(num(speed?.attrs.Duration, 0) || 4000),
-        size: Math.max(0.1, Math.min(1, (width / 127) * 0.6)),
+        size: Math.max(0.02, Math.min(1, width / 127)), // both count from the middle: 127 = the whole pan range
         dir: /backward/i.test(childText(fn, 'Direction')) ? -1 : 1,
         spread: /parallel/i.test(childText(fn, 'Propagation')) ? 0 : 1,
       };

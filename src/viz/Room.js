@@ -3,6 +3,7 @@
 // Rebuild with new dimensions at any time from the UI.
 
 import * as THREE from 'three';
+import { setLaserRoom } from './laserLight.js';
 
 export class Room {
   constructor(scene) {
@@ -42,5 +43,6 @@ export class Room {
 
     this.scene.add(this.group);
     this.size = { width, depth, height };
+    setLaserRoom(width, depth, height); // laser light stops at the walls
   }
 }

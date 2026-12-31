@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE Workspace>
+<Workspace xmlns="http://www.qlcplus.org/Workspace" CurrentWindow="FixtureManager">
+ <Creator><Name>Q Light Controller Plus</Name><Version>4.13.1</Version><Author>DJ</Author></Creator>
+ <Engine>
+  <Fixture><Manufacturer>Generic</Manufacturer><Model>Generic</Model><Mode>RGB</Mode><ID>0</ID><Name>PAR 1</Name><Universe>0</Universe><Address>0</Address><Channels>3</Channels></Fixture>
+  <Fixture><Manufacturer>Generic</Manufacturer><Model>Generic</Model><Mode>RGB</Mode><ID>1</ID><Name>PAR 2</Name><Universe>0</Universe><Address>3</Address><Channels>3</Channels></Fixture>
+  <Fixture><Manufacturer>Generic</Manufacturer><Model>Generic</Model><Mode>RGB</Mode><ID>2</ID><Name>PAR 3</Name><Universe>0</Universe><Address>6</Address><Channels>3</Channels></Fixture>
+  <Fixture><Manufacturer>Martin</Manufacturer><Model>MAC 250 Entour</Model><Mode>Mode 1</Mode><ID>3</ID><Name>Head left</Name><Universe>0</Universe><Address>9</Address><Channels>11</Channels></Fixture>
+  <Fixture><Manufacturer>Martin</Manufacturer><Model>MAC 250 Entour</Model><Mode>Mode 1</Mode><ID>4</ID><Name>Head right</Name><Universe>0</Universe><Address>20</Address><Channels>11</Channels></Fixture>
+  <Fixture><Manufacturer>Kvant</Manufacturer><Model>Clubmax 2000</Model><Mode>Basic</Mode><ID>5</ID><Name>Laser</Name><Universe>1</Universe><Address>0</Address><Channels>12</Channels></Fixture>
+  <Fixture><Manufacturer>Generic</Manufacturer><Model>Generic</Model><Mode>Dimmer</Mode><ID>6</ID><Name>Front light</Name><Universe>1</Universe><Address>12</Address><Channels>1</Channels></Fixture>
+  <Function ID="0" Type="Scene" Name="Red wash"><Speed FadeIn="0" FadeOut="0" Duration="0"/><FixtureVal ID="0">0,255</FixtureVal><FixtureVal ID="1">0,255</FixtureVal><FixtureVal ID="2">0,255</FixtureVal></Function>
+  <Function ID="1" Type="Scene" Name="Blue wash"><Speed FadeIn="0" FadeOut="0" Duration="0"/><FixtureVal ID="0">2,255</FixtureVal><FixtureVal ID="1">2,255</FixtureVal><FixtureVal ID="2">2,255</FixtureVal></Function>
+  <Function ID="2" Type="EFX" Name="Head circle"><Fixture><ID>3</ID><Head>0</Head><Mode>0</Mode><Direction>Forward</Direction><StartOffset>0</StartOffset></Fixture><Fixture><ID>4</ID><Head>0</Head><Mode>0</Mode><Direction>Forward</Direction><StartOffset>0</StartOffset></Fixture><PropagationMode>Parallel</PropagationMode><Speed FadeIn="0" FadeOut="0" Duration="4000"/><Direction>Forward</Direction><RunOrder>Loop</RunOrder><Algorithm>Circle</Algorithm><Width>30</Width><Height>30</Height><Rotation>0</Rotation></Function>
+  <Function ID="3" Type="Show" Name="Main show"><TimeDivision Type="Time" BPM="120"/>
+   <Track ID="0" Name="Wash" SceneID="0" isMute="0">
+    <ShowFunction ID="0" StartTime="0" Duration="16000" Color="#ff0000"/><ShowFunction ID="1" StartTime="16000" Duration="16000" Color="#0000ff"/><ShowFunction ID="0" StartTime="32000" Duration="16000" Color="#ff0000"/><ShowFunction ID="1" StartTime="48000" Duration="16000" Color="#0000ff"/><ShowFunction ID="0" StartTime="64000" Duration="32000" Color="#ff0000"/><ShowFunction ID="1" StartTime="96000" Duration="84000" Color="#0000ff"/>
+   </Track>
+   <Track ID="1" Name="Heads" SceneID="2" isMute="0">
+    <ShowFunction ID="2" StartTime="8000" Duration="24000" Color="#00ff00"/><ShowFunction ID="2" StartTime="40000" Duration="24000" Color="#00ff00"/><ShowFunction ID="2" StartTime="80000" Duration="24000" Color="#00ff00"/><ShowFunction ID="2" StartTime="112000" Duration="24000" Color="#00ff00"/><ShowFunction ID="2" StartTime="150000" Duration="30000" Color="#00ff00"/>
+   </Track>
+  </Function>
+  <Function ID="4" Type="Show" Name="Encore"><TimeDivision Type="Time" BPM="120"/><Track ID="0" Name="Wash" SceneID="0" isMute="0"><ShowFunction ID="1" StartTime="0" Duration="60000" Color="#0000ff"/></Track></Function>
+ </Engine>
+</Workspace>

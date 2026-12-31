@@ -2,40 +2,44 @@
 // hears "now"; with the decoded song we can look at all of it at once and
 // find its shape the way a lighting designer listens to it:
 //
-//   - how loud each bar is, and *what* is loud: sub/bass, mids, highs, air;
-//     how bright or dark it sounds (spectral centroid), how noisy (risers,
-//     white-noise sweeps) and how fast the snares / hats hit (a snare roll
-//     speeding up from 1/4 to 1/16 notes is the sound of a build)
+//   - the beats: the plain grid of the BPM, or, for music played by people,
+//     where they really fall (bpm.js trackBeats). Three or four to a bar
+//   - which beat is "one": the bass comes in on it, chords change on it, the
+//     kick sits on it and the snare doesn't. Each votes; one of them may be wrong
+//   - how loud each bar is, and *what* is loud: sub, low mids, mids, highs, air;
+//     how bright or dark it sounds, how noisy (risers) and how fast the snares
+//     and hats hit (a snare roll speeding up is the sound of a build)
 //   - tension per bar (fast hits + noise + highs + missing bass)
-//   - drops: the exact downbeat where the bass slams back in, and from them
-//     which beat of the bar is "one" (drops land on downbeats)
-//   - sections, cut where the sound changes (novelty) on the 4-bar phrase
-//     grid, then named: intro, verse, build, drop, break, outro
-//   - fills (a burst of hits on a phrase's last beat), repeats (the chorus
-//     coming back) and a mood per section: energy × dark/bright → euphoric,
-//     aggressive, dreamy or dark
-//   - sweeps: a filter opening and closing, a riser, a falling note — the
-//     sound's brightness gliding up or down. Auto moves the lasers with them
-//   - one-sided sounds: a lead or an effect that sits clearly left or right
-//     in the stereo picture for a moment. Auto changes only that side's lasers
+//   - drops: the exact downbeat where the sub slams back in. The sub, not "the
+//     bass": a snare roll has plenty of bass and would hide the hole before a drop
+//   - sections: cut where the sound changes. Songs like 8 and 16 bars but aren't
+//     bound to them, so length is a preference, not a rule (sectionCuts)
+//   - their names. "Drop" is the big moment of *this* song — whatever stands
+//     clear above the rest — so it can't be most of it, however loud the master
+//   - fills, repeats (the chorus coming back), a mood per section (energy ×
+//     dark/bright), and what a section's drums ask the lasers to pulse on
+//   - sweeps: a filter opening, a falling note — the sound's brightness gliding
+//   - one-sided sounds: a lead or an effect sitting clearly left or right
 //
-// Cheap on purpose: one 1024-point FFT per 23 ms frame (two for a stereo
-// song: mid and side; our own radix-2 in src/audio/fft.js, no dependency)
-// plus two one-pole filters; everything else is per-bar averages on the
-// song's beat grid and two passes over the frames. Values are normalised to the
-// song itself (its loud parts ≈ 1), so a quiet master and a loud one give the
-// same show.
+// Cheap on purpose: one 1024-point FFT per 23 ms frame (mid and side share it;
+// our own radix-2 in src/audio/fft.js, no dependency) plus two one-pole
+// filters; everything else is averages on the song's beats. Values are
+// normalised to the song itself (its loud parts ≈ 1), so a quiet master and a
+// loud one give the same show.
 //
 // Works on anything shaped like an AudioBuffer: { sampleRate, length,
 // numberOfChannels, getChannelData() }. No DOM; Node-testable.
 
 import { fft, fftTables } from '../audio/fft.js';
+import { trackBeats } from '../audio/bpm.js';
+import { once } from '../audio/heard.js';
 
-const HOP = 1024; // samples per analysis frame (~23 ms at 44.1 kHz); also the FFT size
+/** Samples per analysis frame, also the FFT size: ~23 ms, whatever the sound card's rate. */
+const hopFor = (sr) => (sr > 120000 ? 4096 : sr > 60000 ? 2048 : 1024);
 
 // ------------------------------------------------------- frame features
 
-/** The spectral bands we listen to, in Hz (bass below 150 comes from the one-pole filter). */
+/** The spectral bands we listen to, in Hz. */
 export const BANDS = [
   { key: 'low', lo: 40, hi: 250 },
   { key: 'lowmid', lo: 250, hi: 1000 },
@@ -47,92 +51,90 @@ export const BANDS = [
 /** The bands the left/right balance is read in (bass is mono in almost every mix). */
 const SIDE_BANDS = BANDS.slice(1);
 
+const TONES = 32; // FFT bins from ~130 Hz up: enough of the notes to hear a chord change
+
 /**
- * Frame features at sr/HOP fps (Float32Arrays): rms, bass, high, onset (the
- * cheap filters) and from the FFT: one array per BANDS key, centroid (Hz),
- * fluxLo / fluxHi (spectral flux below 250 Hz / above 2 kHz — kicks / snares
- * and hats), flat (spectral flatness above 2 kHz: ~0 tonal, → 1 noise),
- * tilt (how bright the frame sounds, in octaves: the centre of its spectrum
- * from 150 Hz to 16 kHz on a log-frequency axis, each bin weighted by the
- * square root of its magnitude so a loud bass note doesn't pin it down; 0 =
- * silent) and, for a stereo song, left / right: one array per SIDE_BANDS band
- * with that channel's level (null for mono).
+ * Frame features at ~43 fps (Float32Arrays): rms, high, onset (the cheap
+ * filters) and from the FFT: one array per BANDS key, sub (30–110 Hz: the kick
+ * and the bass, not the snare), centroid (Hz), fluxLo / fluxMid / fluxHi (how
+ * much each region just rose: below 250 Hz kicks, 1–5 kHz snares and claps,
+ * above 2 kHz those and hats), flat (spectral flatness above 2 kHz: ~0 tonal,
+ * → 1 noise), tilt (how bright the frame sounds, in octaves: the centre of its
+ * spectrum from 150 Hz to 16 kHz on a log-frequency axis, each bin weighted by
+ * the square root of its magnitude so a loud bass note doesn't pin it down; 0 =
+ * silent), tones (TONES values a frame) and, for a stereo song, left / right:
+ * one array per SIDE_BANDS band with that channel's level (null for mono).
  */
 export function frameFeatures(buffer) {
-  const sr = buffer.sampleRate;
-  const chs = Math.min(2, buffer.numberOfChannels || 1);
+  const sr = buffer.sampleRate, HOP = hopFor(sr), H = HOP / 2;
   const a = buffer.getChannelData(0);
-  const b = chs > 1 ? buffer.getChannelData(1) : null;
+  const b = (buffer.numberOfChannels || 1) > 1 ? buffer.getChannelData(1) : null;
   const n = Math.floor(a.length / HOP);
   const arr = () => new Float32Array(n);
-  const F = { rms: arr(), bass: arr(), high: arr(), onset: arr(), centroid: arr(), fluxLo: arr(), fluxHi: arr(), flat: arr(), tilt: arr(),
-    left: b ? SIDE_BANDS.map(arr) : null, right: b ? SIDE_BANDS.map(arr) : null, fps: sr / HOP };
+  const F = { rms: arr(), high: arr(), onset: arr(), sub: arr(), centroid: arr(), fluxLo: arr(), fluxMid: arr(), fluxHi: arr(), flat: arr(), tilt: arr(),
+    tones: new Float32Array(n * TONES), left: b ? SIDE_BANDS.map(arr) : null, right: b ? SIDE_BANDS.map(arr) : null, fps: sr / HOP };
   for (const band of BANDS) F[band.key] = arr();
-  // one-pole low-passes: ~150 Hz (bass) and ~2.5 kHz (highs = signal − that)
-  const kB = 1 - Math.exp((-2 * Math.PI * 150) / sr);
-  const kH = 1 - Math.exp((-2 * Math.PI * 2500) / sr);
+  const kH = 1 - Math.exp((-2 * Math.PI * 2500) / sr); // a one-pole low-pass at 2.5 kHz: highs = signal − that
   const { win } = fftTables(HOP);
   const re = new Float64Array(HOP), im = new Float64Array(HOP);
-  const sre = new Float64Array(HOP), sim = new Float64Array(HOP); // the side signal (L − R) / 2
-  const H = HOP / 2;
   const mag = new Float32Array(H), prevMag = new Float32Array(H);
   const binHz = sr / HOP;
   const bin = (hz) => Math.max(1, Math.min(H, Math.round(hz / binHz)));
   const bandBins = BANDS.map((x) => [bin(x.lo), bin(x.hi)]);
-  const k250 = bin(250), k2k = bin(2000), k150 = bin(150), k16k = bin(16000);
+  const k110 = bin(110) + 1, k250 = bin(250), k1k = bin(1000), k2k = bin(2000), k5k = bin(5000), k150 = bin(150), k16k = bin(16000), kTone = bin(130);
   const sideBins = SIDE_BANDS.map((x) => [bin(x.lo), bin(Math.min(x.hi, 16000))]);
   const octave = new Float32Array(H);
   for (let k = 1; k < H; k++) octave[k] = Math.log2(k * binHz);
-  let lpB = 0, lpH = 0, prev = 0;
+  let lpH = 0, prev = 0;
   for (let f = 0; f < n; f++) {
-    let s2 = 0, b2 = 0, h2 = 0;
+    let s2 = 0, h2 = 0;
     const o = f * HOP;
+    // mid in the real part, side in the imaginary one: two spectra from one FFT
     for (let j = 0; j < HOP; j++) {
-      const s = b ? (a[o + j] + b[o + j]) * 0.5 : a[o + j];
-      lpB += kB * (s - lpB);
+      let l = a[o + j], r = b ? b[o + j] : l;
+      if (!(l - l === 0) || !(r - r === 0)) l = r = 0; // (a damaged float file can hold NaN or Infinity, and the filter would never forget it)
+      const s = (l + r) * 0.5;
       lpH += kH * (s - lpH);
       const hi = s - lpH;
-      s2 += s * s; b2 += lpB * lpB; h2 += hi * hi;
+      s2 += s * s; h2 += hi * hi;
       re[j] = s * win[j];
-      im[j] = 0;
-      if (b) { sre[j] = (a[o + j] - b[o + j]) * 0.5 * win[j]; sim[j] = 0; }
+      im[j] = (l - r) * 0.5 * win[j];
     }
     F.rms[f] = Math.sqrt(s2 / HOP);
-    F.bass[f] = Math.sqrt(b2 / HOP);
     F.high[f] = Math.sqrt(h2 / HOP);
     F.onset[f] = F.rms[f] > prev ? F.rms[f] - prev : 0;
     prev = F.rms[f];
 
     fft(re, im);
     if (b) {
-      // left = mid + side, right = mid − side, bin by bin (before `re` is reused)
-      fft(sre, sim);
+      // left = mid + side, right = mid − side, bin by bin
       sideBins.forEach(([lo, hi], i) => {
         let l2 = 0, r2 = 0;
         for (let k = lo; k < hi; k++) {
-          const lr = re[k] + sre[k], li = im[k] + sim[k], rr = re[k] - sre[k], ri = im[k] - sim[k];
-          l2 += lr * lr + li * li;
-          r2 += rr * rr + ri * ri;
+          const q = HOP - k;
+          const mr = (re[k] + re[q]) / 2, mi = (im[k] - im[q]) / 2, sr_ = (im[k] + im[q]) / 2, si = (re[q] - re[k]) / 2;
+          l2 += (mr + sr_) ** 2 + (mi + si) ** 2;
+          r2 += (mr - sr_) ** 2 + (mi - si) ** 2;
         }
         F.left[i][f] = Math.sqrt(l2) / HOP;
         F.right[i][f] = Math.sqrt(r2) / HOP;
       });
     }
-    let sm = 0, smf = 0, fl = 0, fh = 0, logSum = 0, linSum = 0, tw = 0, to = 0;
+    let sm = 0, smf = 0, fl = 0, fm = 0, fh = 0, logSum = 0, linSum = 0, tw = 0, to = 0;
     for (let k = 1; k < H; k++) {
-      const m = Math.sqrt(re[k] * re[k] + im[k] * im[k]) / HOP;
+      const q = HOP - k, mr = re[k] + re[q], mi = im[k] - im[q];
+      const m = Math.sqrt(mr * mr + mi * mi) / (2 * HOP);
       mag[k] = m;
       sm += m; smf += m * k;
       const d = m - prevMag[k];
-      if (d > 0) { if (k < k250) fl += d; else if (k >= k2k) fh += d; }
+      if (d > 0) { if (k < k250) fl += d; else { if (k >= k1k && k < k5k) fm += d; if (k >= k2k) fh += d; } }
       if (k >= k2k) { logSum += Math.log(m + 1e-9); linSum += m; }
       if (k >= k150 && k < k16k) { const w = Math.sqrt(m); tw += w; to += w * octave[k]; }
       prevMag[k] = m;
     }
     F.centroid[f] = sm > 1e-9 ? (smf / sm) * binHz : 0;
     F.tilt[f] = tw > 1e-6 ? to / tw : 0;
-    F.fluxLo[f] = fl;
-    F.fluxHi[f] = fh;
+    F.fluxLo[f] = fl; F.fluxMid[f] = fm; F.fluxHi[f] = fh;
     const nh = H - k2k;
     F.flat[f] = linSum > 1e-7 && nh > 0 ? Math.exp(logSum / nh) / (linSum / nh) : 0;
     bandBins.forEach(([lo, hi], i) => {
@@ -140,18 +142,17 @@ export function frameFeatures(buffer) {
       for (let k = lo; k < hi; k++) e += mag[k] * mag[k];
       F[BANDS[i].key][f] = Math.sqrt(e);
     });
+    let e = 0;
+    for (let k = 1; k < k110; k++) e += mag[k] * mag[k];
+    F.sub[f] = Math.sqrt(e);
+    for (let k = 0; k < TONES; k++) F.tones[f * TONES + k] = Math.sqrt(mag[kTone + k] || 0);
   }
   return F;
 }
 
-// The FFT pass is the slow part (about a second for a long song) and doesn't
-// depend on the grid: keep it per buffer, so a tempo change re-reads instantly.
-const heard = new WeakMap();
-function features(buffer) {
-  let F = heard.get(buffer);
-  if (!F) { F = frameFeatures(buffer); heard.set(buffer, F); }
-  return F;
-}
+// (The FFT pass is the slow part and doesn't depend on the grid: made once, so a
+// tempo change re-reads instantly.)
+const features = (buffer) => once(buffer, 'features', () => frameFeatures(buffer));
 
 /** The p-th percentile of an array (0..1), ignoring silence. */
 function pct(arr, p, fallback = 1) {
@@ -174,24 +175,31 @@ export function moodOf(energy, bright) {
 
 // ---------------------------------------------------------------- song
 
+/** How loud each kind of sound counts in a bar's energy. Highs and mids count
+ *  more than in the loudness itself: they are what a chorus adds to a verse. */
+const ENERGY = { rms: 0.22, sub: 0.15, lowmid: 0.13, mid: 0.18, hi: 0.14, air: 0.08, busy: 0.1 };
+
 /**
  * Analyse a decoded song on its beat grid.
- * Returns { bpm, offset, barLen, duration, phase (beats the bar grid was
- *           moved so drops land on "one"), first (seconds: the first downbeat),
- *   bars:  [{ t, energy, bass, high, busy, bright, noise, rate, tension, fill, vec }],
- *   beats: [{ t, bass }],                                  (per beat, 0..1)
- *   drops: [{ bar, t, strength }],
- *   sections: [{ t, end, bar0, bar1, kind, name, energy, bright, tension,
- *                mood, group, repeat, hit }],
- *   sweeps, glide (see findSweeps), sides (see findSides) }
- * `hit` = the section starts on a detected drop; `group` = sections that
- * sound alike share a number, `repeat` = how many times it came before.
+ * Returns { bpm, offset, meter (beats to a bar: 4 or 3), barLen, duration,
+ * drift (true: the beats wander off the BPM, so nothing may count on it),
+ * phase (beats the bar grid was moved so bars start on "one"), first (seconds:
+ * the first downbeat),
+ * bars: [{ t, energy, bass, high, busy, bright, noise, rate, tension, fill, vec }],
+ * beats: [{ t, bass, kick, snare }] (per beat, 0..1),
+ * drops: [{ bar, t, strength }],
+ * sections: [{ t, end, bar0, bar1, kind, name, energy, bright, tension,
+ *              mood, group, repeat, hit, drums, pulse }],
+ * sweeps, glide (see findSweeps), sides (see findSides) }
+ * `hit` = the beat slams in at the section's start; `group` = sections that
+ * sound alike share a number, `repeat` = how many times it came before;
+ * `drums` = how much of a beat there is (0..1) and `pulse` = the beats between
+ * its strong hits (1, 2 or 4; 0 = nothing to pulse on).
  */
 export function analyzeSong(buffer, { bpm = 120, offset = 0 } = {}) {
   const duration = buffer.length / buffer.sampleRate;
   const F = features(buffer);
   const beatLen = 60 / (bpm || 120);
-  const barLen = beatLen * 4;
   const avg = (arr, t0, t1) => {
     const i0 = Math.max(0, Math.floor(t0 * F.fps)), i1 = Math.min(arr.length, Math.ceil(t1 * F.fps));
     if (i1 <= i0) return 0;
@@ -200,19 +208,34 @@ export function analyzeSong(buffer, { bpm = 120, offset = 0 } = {}) {
     return s / (i1 - i0);
   };
 
-  // ---- beats: kick strength (short window) and bass level (whole beat)
-  const beats = [];
-  const b0 = ((offset % beatLen) + beatLen) % beatLen;
-  for (let t = b0; t < duration; t += beatLen) {
-    beats.push({ t, bass: avg(F.bass, t - 0.03, t + Math.min(0.15, beatLen * 0.4)), level: avg(F.bass, t, t + beatLen) });
-  }
-  const nK = pct(beats.map((b) => b.bass), 0.9);
-  const nL = pct(beats.map((b) => b.level), 0.9);
-  for (const b of beats) { b.bass = clamp01(b.bass / nK); b.level = clamp01(b.level / nL); }
+  // ---- beats: where they fall, and what is on them
+  const tracked = beatsOf(buffer, bpm, beatLen, duration);
+  const times = tracked || [];
+  if (!tracked) for (let t = ((offset % beatLen) + beatLen) % beatLen; t < duration; t += beatLen) times.push(t);
+  const top = (arr, t) => { // the strongest frame around a hit at t (a frame is 23 ms, a drummer is human)
+    let v = 0;
+    for (let i = Math.max(0, Math.round((t - 0.035) * F.fps)); i <= Math.min(arr.length - 1, Math.round((t + 0.05) * F.fps)); i++) if (arr[i] > v) v = arr[i];
+    return v;
+  };
+  const beats = times.map((t, i) => {
+    const t1 = times[i + 1] ?? t + beatLen;
+    return { t, bass: avg(F.sub, t - 0.03, t + Math.min(0.15, beatLen * 0.4)), level: avg(F.sub, t, t1), kick: top(F.fluxLo, t), snare: top(F.fluxMid, t), tones: tonesAt(F, t, t1) };
+  });
+  for (const [k, p] of [['bass', 0.9], ['level', 0.9], ['kick', 0.95], ['snare', 0.95]]) { const ref = pct(beats.map((b) => b[k]), p); for (const b of beats) b[k] = clamp01(b[k] / ref); }
+  // a pad swelling has "onsets" too: they only count when they stand out of the sound they are in
+  const punch = clamp01((pct(F.fluxLo, 0.97, 0) / pct(F.low, 0.9) - 0.35) / 0.5) || 0;
 
-  // ---- which beat is "one": drops (bass slamming back in) land on downbeats
-  const phase = downbeatPhase(beats, offset, beatLen);
-  const first = phase || offset < 0 || offset >= barLen ? ((((offset + phase * beatLen) % barLen) + barLen) % barLen) : offset;
+  // ---- bars: how many beats, and which one is "one"
+  const meter = beatsPerBar(beats);
+  const barLen = beatLen * meter;
+  const near = beats.length ? times.reduce((m, t, i) => (Math.abs(t - offset) < Math.abs(times[m] - offset) ? i : m), 0) : 0; // the beat the grid calls "one"
+  const phase = downbeatPhase(beats, near % meter, meter);
+  const one = (near + phase) % meter;
+  const first = tracked ? times[one] ?? 0 : phase || offset < 0 || offset >= barLen ? (((offset + phase * beatLen) % barLen) + barLen) % barLen : offset;
+  const starts = []; // every bar line
+  if (tracked) for (let i = one; i < times.length; i += meter) starts.push(times[i]);
+  else for (let t = first; t < duration; t += barLen) starts.push(t);
+  while (starts.length && starts[starts.length - 1] >= duration - 0.25 * barLen) starts.pop();
 
   // ---- hits: peaks of the high flux (snares, claps, hats)
   const thrHi = 1.5 * pct(F.fluxHi, 0.5, 0);
@@ -234,53 +257,144 @@ export function analyzeSong(buffer, { bpm = 120, offset = 0 } = {}) {
     return w > 1e-9 ? s / w : 0;
   };
 
-  // ---- bars on the grid. The bit before the first downbeat joins the first bar.
-  const raw = [];
-  for (let t = first; t < duration - 0.25 * barLen; t += barLen) {
-    const t0 = raw.length ? t : 0;
-    const t1 = Math.min(duration, t + barLen);
-    const r = { t: t0, rms: avg(F.rms, t0, t1), bass: avg(F.bass, t0, t1), high: avg(F.high, t0, t1), busy: avg(F.onset, t0, t1),
+  // ---- the bars. The bit before the first downbeat joins the first one.
+  const raw = starts.map((t, i) => {
+    const t0 = i ? t : 0, t1 = Math.min(duration, starts[i + 1] ?? t + barLen), beat = (t1 - t) / meter;
+    const r = { t: t0, rms: avg(F.rms, t0, t1), sub: avg(F.sub, t0, t1), high: avg(F.high, t0, t1), busy: avg(F.onset, t0, t1),
       centroid: avg(F.centroid, t0, t1), flat: flatW(t0, t1), hits: count(t, t1), fluxHi: avg(F.fluxHi, t0, t1),
-      lastBeatFlux: avg(F.fluxHi, t1 - beatLen, t1 - 1.5 / F.fps) }; // stop short of the next downbeat
+      lastBeatFlux: avg(F.fluxHi, t1 - beat, t1 - 1.5 / F.fps) }; // stop short of the next downbeat
     for (const band of BANDS) r[band.key] = avg(F[band.key], t0, t1);
-    raw.push(r);
-  }
-  // normalise each feature to the song's loud bars (its ~90th percentile bar = 1)
-  const norm = (k) => pct(raw.map((b) => b[k]), 0.9);
+    return r;
+  });
+  // normalise each feature to the song's loud bars. Near the very top, not at
+  // it: cut off any lower and every loud bar is "1", chorus and verse alike.
   const N = {};
-  for (const k of ['rms', 'bass', 'high', 'busy', ...BANDS.map((x) => x.key)]) N[k] = norm(k);
+  for (const k of ['rms', 'sub', 'high', 'busy', ...BANDS.map((x) => x.key)]) N[k] = pct(raw.map((b) => b[k]), 0.97);
   const span = (k) => {
     const lo = pct(raw.map((b) => b[k]), 0.1, 0), hi = pct(raw.map((b) => b[k]), 0.9, 1);
     return (v) => (hi - lo > 1e-9 ? clamp01((v - lo) / (hi - lo)) : 0.5);
   };
   const relC = span('centroid'), relF = span('flat');
   const bars = raw.map((b, i) => {
-    const rms = clamp01(b.rms / N.rms), bass = clamp01(b.bass / N.bass), high = clamp01(b.high / N.high), busy = clamp01(b.busy / N.busy);
-    const energy = clamp01(0.45 * rms + 0.3 * bass + 0.1 * high + 0.15 * busy);
+    const at = (k) => clamp01(b[k] / N[k]);
+    const bass = at('sub'), high = at('high'), rms = at('rms');
+    let energy = 0;
+    for (const k in ENERGY) energy += ENERGY[k] * at(k);
     // bright: half relative to this song, half absolute (≈ 600 Hz dark .. 3.6 kHz bright)
     const bright = clamp01(0.5 * relC(b.centroid) + 0.5 * clamp01((b.centroid - 600) / 3000));
     const noise = relF(b.flat) * clamp01(high / 0.3); // flatness of near-silent highs means nothing
-    const rate = b.hits / 4; // hits per beat
+    const rate = b.hits / meter; // hits per beat
     const tension = clamp01(0.35 * Math.min(1, rate / 4) + 0.25 * noise + 0.2 * high + 0.2 * (1 - bass));
     // a fill: the bar's last beat hits much harder than the last beat of the
     // bars before it (so a clap on every 4th beat isn't one)
     const prevLast = mean(raw.slice(Math.max(0, i - 3), i).map((x) => x.lastBeatFlux));
     const fill = i >= 2 && b.lastBeatFlux > 1.8 * prevLast && b.lastBeatFlux > 1.5 * b.fluxHi && rms > 0.15;
-    const vec = [bass, ...BANDS.map((x) => clamp01(b[x.key] / N[x.key])), bright, energy, Math.min(1, rate / 4), noise];
-    return { t: b.t, energy, bass, high, busy, bright, noise, rate, tension, fill, vec };
+    const vec = [bass, ...BANDS.map((x) => at(x.key)), bright, energy, Math.min(1, rate / 4), noise];
+    return { t: b.t, energy, bass, high, busy: at('busy'), bright, noise, rate, tension, fill, vec };
   });
   if (!bars.length) bars.push({ t: 0, energy: 0.5, bass: 0.5, high: 0.5, busy: 0.5, bright: 0.5, noise: 0, rate: 0, tension: 0.3, fill: false, vec: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0, 0] });
 
   const drops = findDrops(bars);
   const sections = findSections(bars, duration, drops);
+  for (const s of sections) Object.assign(s, drumsOf(beats.filter((b) => b.t >= s.t - 0.05 && b.t < s.end - 0.05), punch, one, meter, beats));
   const { sweeps, glide } = findSweeps(F, beatLen);
   const sides = findSides(F);
-  return { bpm, offset, barLen, duration, phase, first, bars, beats: beats.map(({ t, bass }) => ({ t, bass })), drops, sections, sweeps, glide, sides };
+  return { bpm, offset, meter, barLen, duration, drift: !!tracked, phase, first, bars, beats: beats.map(({ t, bass, kick, snare }) => ({ t, bass, kick, snare })), drops, sections, sweeps, glide, sides };
+}
+
+/** Beats that wander off the BPM, from 0:00 to the end; null when the plain grid is right. */
+function beatsOf(buffer, bpm, beatLen, duration) {
+  const t = trackBeats(buffer, bpm);
+  if (!t || t.length < 8) return null;
+  const a = (t[7] - t[0]) / 7, z = (t[t.length - 1] - t[t.length - 8]) / 7;
+  while (t[0] - a >= 0) t.unshift(t[0] - a);
+  while (t[t.length - 1] + z < duration) t.push(t[t.length - 1] + z);
+  return t;
+}
+
+/** What is sounding between t0 and t1, as one vector of length 1 (which notes, not how loud). */
+function tonesAt(F, t0, t1) {
+  const v = new Float32Array(TONES);
+  for (let f = Math.max(0, Math.round(t0 * F.fps)); f < Math.min(F.rms.length, Math.round(t1 * F.fps)); f++) for (let k = 0; k < TONES; k++) v[k] += F.tones[f * TONES + k];
+  let s = 0;
+  for (const x of v) s += x * x;
+  if (s > 0) { s = Math.sqrt(s); for (let k = 0; k < TONES; k++) v[k] /= s; }
+  return v;
+}
+
+/**
+ * Three beats to a bar, or four? Compare every beat's kick and snare with the
+ * ones three and four further on: a waltz repeats after three. Four unless it's clear.
+ */
+export function beatsPerBar(beats) {
+  const like = (lag) => {
+    let s = 0, c = 0;
+    for (let i = 0; i + lag < beats.length; i++) { s += Math.abs(beats[i].kick - beats[i + lag].kick) + Math.abs(beats[i].snare - beats[i + lag].snare); c++; }
+    return c ? s / c : 1;
+  };
+  if (beats.length < 48) return 4;
+  return like(3) < 0.6 * Math.min(like(4), like(2)) && like(6) < 0.6 * Math.min(like(4), like(8)) ? 3 : 4;
+}
+
+/**
+ * How many beats after beat `from` the bar really starts (0 .. meter − 1).
+ * Four witnesses, each saying how much more it likes one position in the bar
+ * than the others, in standard errors, so a witness that hears nothing says
+ * nothing: the sub coming in and staying (drops, verses), the notes changing
+ * (chords), the kick, and a snare one and three beats later. Unless one
+ * position wins clearly, the grid stays as it is.
+ */
+export function downbeatPhase(beats, from = 0, meter = 4) {
+  const n = beats.length;
+  if (n < meter * 4) return 0;
+  const lv = beats.map((b) => b.level);
+  const votes = new Array(meter).fill(0);
+  const pos = (j) => (((j - from) % meter) + meter) % meter;
+  const ask = (value, weight) => {
+    const xs = beats.map((_, j) => value(j)).map((v) => (Number.isFinite(v) ? v : 0));
+    const all = mean(xs), sd = Math.sqrt(mean(xs.map((x) => (x - all) ** 2)));
+    if (!(sd > 1e-9)) return;
+    for (let p = 0; p < meter; p++) {
+      const mine = xs.filter((_, j) => pos(j) === p);
+      votes[p] += weight * Math.max(-4, Math.min(4, (mean(mine) - all) / (sd / Math.sqrt(mine.length || 1))));
+    }
+  };
+  // the sub comes in and stays: rare, but when it does it's on "one"
+  const lift = lv.map((_, j) => (j < 4 || j + 4 > n ? 0 : mean(lv.slice(j, j + 4)) - mean(lv.slice(j - 4, j))));
+  const entry = (j) => { if (lift[j] < 0.3) return 0; for (let k = Math.max(0, j - 4); k <= Math.min(n - 1, j + 4); k++) if (lift[k] > lift[j]) return 0; return lift[j]; };
+  ask(entry, 1.5);
+  // chords change on it: two beats' notes against the two before
+  const mix = (j) => { const v = new Float32Array(TONES); for (const b of [beats[j], beats[j + 1]]) if (b) for (let k = 0; k < TONES; k++) v[k] += b.tones[k]; return v; };
+  const far = (a, b) => { let s = 0, x = 0, y = 0; for (let k = 0; k < TONES; k++) { s += a[k] * b[k]; x += a[k] ** 2; y += b[k] ** 2; } return x && y ? 1 - s / Math.sqrt(x * y) : 0; };
+  ask((j) => (j < 2 || j + 1 >= n ? 0 : far(mix(j - 2), mix(j))), 1);
+  ask((j) => beats[j].kick, 0.5);
+  if (meter === 4) ask((j) => (beats[j + 1]?.snare ?? 0) + (beats[j + 3]?.snare ?? 0) - beats[j].snare - (beats[j + 2]?.snare ?? 0), 0.5);
+  const best = votes.indexOf(Math.max(...votes));
+  return best && votes[best] - votes[0] > 1.5 ? best : 0;
+}
+
+/**
+ * A section's drums: how much of a beat it has (0..1), and the beats between
+ * its strong hits. Kick and snare both count: "boom - clap - boom - clap" asks
+ * for a pulse on every beat, a half-time "boom - - - clap - - -" for one on 1 and 3.
+ */
+function drumsOf(own, punch, one, meter, all) {
+  if (own.length < meter) return { drums: 0, pulse: 0 };
+  const at = new Array(meter).fill(0), c = new Array(meter).fill(0);
+  const i0 = all.indexOf(own[0]);
+  own.forEach((b, i) => { const p = (((i0 + i - one) % meter) + meter) % meter; at[p] += Math.max(b.kick, 0.85 * b.snare); c[p]++; });
+  for (let p = 0; p < meter; p++) at[p] /= c[p] || 1;
+  const drums = Math.round(clamp01(punch * mean(at) * 1.6) * 100) / 100, loud = Math.max(...at);
+  if (drums < 0.2) return { drums, pulse: 0 };
+  const strong = at.map((v) => v > 0.5 * loud);
+  if (meter !== 4) return { drums, pulse: strong.every(Boolean) ? 1 : 0 };
+  return { drums, pulse: strong.every(Boolean) || (strong[1] && strong[3]) ? 1 : strong[2] ? 2 : 4 };
 }
 
 // ------------------------------------------------------------- sweeps
 
 const SWEEP_MIN = 0.7;    // octaves: a smaller glide is the mix breathing, not a sweep
+const UNDER = 0.35;        // seconds: longer than a drum hit, shorter than a sweep
 const SWEEP_SHORT = 0.4;  // seconds: a faster one is a cut or a hit, not a sweep
 const SWEEP_LONG = 12;    // seconds: a slower one is the song changing, not a sweep
 const SWEEP_FAST = 4;     // octaves a second: steeper is a hard cut smeared by the smoothing
@@ -289,14 +403,14 @@ const GLIDE_HOLD = 6;     // seconds: how long a sweep's swing lasts while sweep
 const GLIDE_HOME = 2;     // beats: how fast the lasers drift home once nothing sweeps
 const GLIDE_FPS = 20;     // the movement curve's resolution
 
-/** Median of the n frames around each frame (hats and clicks are shorter than that). */
-function medianFilter(src, n) {
+/** The value the n frames around each frame are above most of the time (p: 0.5 = the median). */
+function rankFilter(src, n, p) {
   const out = new Float32Array(src.length), h = n >> 1, w = [];
   for (let i = 0; i < src.length; i++) {
     w.length = 0;
     for (let j = Math.max(0, i - h); j <= Math.min(src.length - 1, i + h); j++) w.push(src[j]);
     w.sort((x, y) => x - y);
-    out[i] = w[w.length >> 1];
+    out[i] = w[Math.floor(p * (w.length - 1))];
   }
   return out;
 }
@@ -335,7 +449,9 @@ export function findSweeps(F, beatLen = 0.5) {
   let last = 0;
   for (let i = 0; i < n; i++) if (F.tilt[i] > 0 && F.rms[i] > quiet) { last = F.tilt[i]; break; }
   for (let i = 0; i < n; i++) { if (F.tilt[i] > 0 && F.rms[i] > quiet) last = F.tilt[i]; s0[i] = last; }
-  const s = boxFilter(medianFilter(s0, Math.max(3, Math.round(0.2 * F.fps) | 1)), Math.max(3, Math.round(0.15 * F.fps) | 1));
+  // Snares and hats are bright too, for a moment: listen underneath them (the
+  // low side of the last 0.35 s), to the sound that is still there between hits.
+  const s = boxFilter(rankFilter(s0, Math.max(3, Math.round(UNDER * F.fps) | 1), 0.25), Math.max(3, Math.round(0.15 * F.fps) | 1));
 
   // turning points: the curve has to come back SWEEP_MIN from an extreme
   // before that extreme counts (a zigzag), so wiggles inside a sweep don't end it
@@ -460,46 +576,20 @@ export function findSides(F) {
   return out.filter((x) => x.t1 - x.t0 >= SIDE_MIN).map((x) => ({ t0: r3s(x.t0), t1: r3s(x.t1), side: x.side, amount: r3s(Math.min(1, x.amount)) }));
 }
 
-/**
- * Which beat of the given bar grid is really "one" (0..3)? Find where the bass
- * jumps up and stays (a drop), and vote with the jumps' beat-in-bar. Without
- * clear drops, keep the grid as it is.
- */
-export function downbeatPhase(beats, offset, beatLen) {
-  const lv = beats.map((b) => b.level);
-  const lift = lv.map((_, j) => (j < 4 || j + 4 > lv.length ? 0 : mean(lv.slice(j, j + 4)) - mean(lv.slice(j - 4, j))));
-  const votes = [0, 0, 0, 0];
-  let strong = 0;
-  for (let j = 4; j < lift.length - 4; j++) {
-    const v = lift[j];
-    if (v < 0.3) continue;
-    let isMax = true;
-    for (let k = j - 4; k <= j + 4; k++) if (k !== j && lift[k] > v) { isMax = false; break; }
-    if (!isMax) continue;
-    const pos = (((Math.round((beats[j].t - offset) / beatLen)) % 4) + 4) % 4;
-    votes[pos] += v;
-    strong++;
-  }
-  const total = votes.reduce((x, y) => x + y, 0);
-  if (!strong || total <= 0) return 0;
-  const best = votes.indexOf(Math.max(...votes));
-  return votes[best] >= 0.6 * total ? best : 0;
-}
-
-/** Drops: bars where the bass (and the energy) jump up and stay up. */
+/** Drops: bars where the sub (and the energy) jump up and stay up. */
 export function findDrops(bars) {
   const n = bars.length;
   const lift = bars.map((b, i) => {
-    if (i < 1 || i + 1 > n) return 0;
+    if (i < 1) return 0;
     const pre = bars.slice(Math.max(0, i - 2), i), post = bars.slice(i, i + 2);
     const bassLift = mean(post.map((x) => x.bass)) - mean(pre.map((x) => x.bass));
     const eLift = mean(post.map((x) => x.energy)) - mean(pre.map((x) => x.energy));
-    return 0.6 * bassLift + 0.4 * eLift;
+    return 0.6 * bassLift + 0.4 * Math.max(0, eLift); // (the last bars of a noisy build can be louder than the drop itself)
   });
   const cands = [];
   for (let i = 1; i < n; i++) {
     const post = bars.slice(i, i + 2);
-    if (lift[i] > 0.22 && mean(post.map((x) => x.bass)) > 0.55 && bars[i].energy > 0.5) cands.push(i);
+    if (lift[i] > 0.22 && mean(post.map((x) => x.bass)) > 0.5 && bars[i].energy > 0.4) cands.push(i);
   }
   // one drop per 8 bars: keep the strongest
   const out = [];
@@ -512,104 +602,156 @@ export function findDrops(bars) {
 
 const dist = (a, b) => Math.sqrt(a.reduce((s, x, i) => s + (x - b[i]) ** 2, 0) / a.length);
 const SAME_DROP = 0.18; // sound distance: phrases of one drop are ~0.1 apart, a new part 0.2+
+const LONGEST = 32;     // bars: no section is longer
+const BIG = [0.1, 0.6]; // the big moments are at least / at most this share of a song
 const meanVec = (rows) => rows[0].map((_, i) => mean(rows.map((r) => r[i])));
 
+/** How much a section length sounds like music: 8, 16, 32 best, then 4 and 12, odd ones only when the sound insists. */
+const lengthTaste = (len) => (len < 4 ? -0.25 : len % 8 === 0 ? 0.05 : len % 4 === 0 ? 0.03 : len % 2 === 0 ? 0 : -0.04);
+
 /**
- * Cut the bars into sections and name them. Music changes on phrases, so
- * cuts land on the 4-bar grid that the first drop sits on: wherever the sound
- * of the next 4 bars differs clearly from the last 4 (novelty), at every drop,
- * and where the build before a drop starts. Then name each section from its
- * energy, its tension and what comes next.
+ * Where the song changes: the set of cuts that together explain it best. Every
+ * cut earns the novelty at its bar (how much the next bars differ from the last
+ * ones) minus a price, and every length between two cuts has its taste. The best
+ * total is found by going through the bars once (dynamic programming) — so one
+ * odd two-bar tag moves the phrases after it, instead of putting them all off.
+ */
+function sectionCuts(bars, drops) {
+  const n = bars.length;
+  const change = (i, w) => { // the w bars from here on against the w before
+    const a = bars.slice(Math.max(0, i - w), i), b = bars.slice(i, i + w);
+    return dist(meanVec(a.map((x) => x.vec)), meanVec(b.map((x) => x.vec))) + 0.5 * Math.abs(mean(b.map((x) => x.energy)) - mean(a.map((x) => x.energy)));
+  };
+  const median = (xs) => [...xs].sort((x, y) => x - y)[xs.length >> 1];
+  const novelty = bars.map((_, i) => (i ? (change(i, 4) + change(i, 2)) / 2 : 0));
+  const usual = median(novelty);
+  // a sudden change from one bar to the next pins the cut to the exact bar
+  const step = bars.map((_, i) => (i ? change(i, 1) : 0)), calm = median(step);
+  step.forEach((v, i) => { novelty[i] += 0.25 * Math.max(0, v - calm); });
+  const price = Math.max(0.09, usual * 1.5);
+  const forced = new Set(drops.map((d) => d.bar));
+  const best = new Array(n + 1).fill(-Infinity), from = new Array(n + 1).fill(0);
+  best[0] = 0;
+  for (let j = 1; j <= n; j++) {
+    const here = j === n ? 0 : novelty[j] - price + (forced.has(j) ? 1 : 0);
+    for (let len = 1; len <= Math.min(LONGEST, j); len++) {
+      const v = best[j - len] + here + (j === n ? 0.5 : 1) * lengthTaste(len);
+      if (v > best[j]) { best[j] = v; from[j] = j - len; }
+    }
+  }
+  const cuts = [];
+  for (let j = from[n]; j > 0; j = from[j]) cuts.push(j);
+  return cuts.reverse();
+}
+
+/**
+ * How many bars before `end` belong to a build: the last 16, 8 or 4 whose
+ * tension climbs step by step (a flat calm stretch followed by a short build
+ * isn't a 16-bar build) and which don't start in something louder (the tail of
+ * a drop isn't a build). 0 = none.
+ */
+function buildBefore(bars, end, floor) {
+  for (const k of [16, 8, 4]) {
+    const s = end - k;
+    if (s < floor) continue;
+    const q = [0, 1, 2, 3].map((j) => mean(bars.slice(s + (j * k) / 4, s + ((j + 1) * k) / 4).map((x) => x.tension)));
+    const climbs = q[1] - q[0] > 0.015 && q[2] - q[1] > -0.02 && q[3] - q[2] > -0.02 && q[3] - q[0] > 0.1;
+    const e0 = mean(bars.slice(s, s + k / 4).map((x) => x.energy)), e3 = mean(bars.slice(end - k / 4, end).map((x) => x.energy));
+    if (climbs && mean(q) > 0.3 && e0 <= e3 + 0.1) return k;
+  }
+  return 0;
+}
+
+/**
+ * Which sections are the big moments? The ones above the widest gap in the
+ * song's section energies, as long as that leaves them a sensible share of it.
+ * A song without such a gap (it is loud all the way) has its big moments where
+ * the beat comes back after a quiet part.
+ */
+function bigOnes(secs, total) {
+  const order = [...secs].sort((a, b) => b.energy - a.energy);
+  let gap = 0, cut = Infinity, share = 0;
+  for (let i = 0; i + 1 < order.length; i++) {
+    share += (order[i].bar1 - order[i].bar0) / total;
+    const g = order[i].energy - order[i + 1].energy;
+    if (share >= BIG[0] && share <= BIG[1] && order[i].energy > 0.45 && g > gap) { gap = g; cut = (order[i].energy + order[i + 1].energy) / 2; }
+  }
+  const back = (s, i) => s.hit && i > 0 && secs[i - 1].energy < s.energy - 0.15;
+  if (gap >= 0.03) return secs.map((s, i) => s.energy > cut || (back(s, i) && s.energy > cut - 0.08 && i > 1));
+  const again = secs.map((s, i) => back(s, i) && i > 1);
+  if (again.some(Boolean)) return again;
+  const line = order[Math.floor(order.length * 0.34)]?.energy ?? 1;
+  return secs.map((s) => s.energy >= line && s.energy > (secs.length > 1 ? 0.45 : 0.55));
+}
+
+/**
+ * Cut the bars into sections and name them from their energy, their tension
+ * and what comes next. Returns them with their mood, repeat group and `hit`.
  */
 export function findSections(bars, duration, drops = []) {
   const n = bars.length;
-  const PH = 4;
-  const origin = drops.length ? drops[0].bar % PH : 0;
-  const novelty = new Array(n).fill(0);
-  for (let i = 2; i < n - 1; i++) {
-    const a = bars.slice(Math.max(0, i - PH), i), b = bars.slice(i, Math.min(n, i + PH));
-    novelty[i] = dist(meanVec(a.map((x) => x.vec)), meanVec(b.map((x) => x.vec))) + 0.5 * Math.abs(mean(b.map((x) => x.energy)) - mean(a.map((x) => x.energy)));
-  }
-  const grid = [];
-  for (let i = origin; i < n; i += PH) if (i > 0 && i < n - 1) grid.push(i);
-  const med = grid.length ? grid.map((i) => novelty[i]).sort((x, y) => x - y)[Math.floor(grid.length / 2)] : 0;
-  const thr = Math.max(0.07, med * 1.4);
-  const cuts = new Map(); // bar -> strength (forced cuts are Infinity)
-  for (const i of grid) if (novelty[i] > thr && novelty[i] >= (novelty[i - PH] ?? 0) * 0.8) cuts.set(i, novelty[i]);
-  for (const d of drops) if (d.bar > 0) cuts.set(d.bar, Infinity);
-  // the build before each drop: the last 16 / 8 / 4 bars whose tension climbs
-  // step by step into it (a flat calm stretch followed by a short build isn't
-  // a 16-bar build: every quarter of the window has to climb)
-  drops.forEach((d, di) => {
-    const floor = di ? drops[di - 1].bar + PH : 1; // never reach back into the previous drop
-    for (const k of [16, 8, 4]) {
-      const s = d.bar - k;
-      if (s < floor) continue;
-      const q = [0, 1, 2, 3].map((j) => mean(bars.slice(s + (j * k) / 4, s + ((j + 1) * k) / 4).map((x) => x.tension)));
-      const climbs = q[1] - q[0] > 0.015 && q[2] - q[1] > -0.02 && q[3] - q[2] > -0.02 && q[3] - q[0] > 0.1;
-      // ...and doesn't start in something louder (the tail of a drop isn't a build)
-      const e0 = mean(bars.slice(s, s + k / 4).map((x) => x.energy)), e3 = mean(bars.slice(d.bar - k / 4, d.bar).map((x) => x.energy));
-      if (climbs && mean(q) > 0.3 && e0 <= e3 + 0.1) {
-        for (const c of [...cuts.keys()]) if (c > s && c < d.bar && cuts.get(c) !== Infinity) cuts.delete(c);
-        cuts.set(s, Infinity);
-        break;
-      }
-    }
+  const cuts = new Set(sectionCuts(bars, drops));
+  // the build before each drop is a section of its own
+  drops.forEach((d, i) => {
+    const k = buildBefore(bars, d.bar, i ? drops[i - 1].bar + 4 : 1);
+    if (!k) return;
+    for (const c of [...cuts]) if (c > d.bar - k && c < d.bar) cuts.delete(c);
+    cuts.add(d.bar - k);
   });
-  // cuts at least 4 bars apart (forced and stronger ones win), sections at most 32 bars
-  let list = [...cuts.entries()].sort((a, b) => b[1] - a[1]);
-  const kept = [];
-  for (const [bar] of list) if (!kept.some((k) => Math.abs(k - bar) < PH) || cuts.get(bar) === Infinity) kept.push(bar);
-  list = [0, ...kept.filter((b) => b > 0).sort((a, b) => a - b)];
-  list = list.filter((b, i) => i === 0 || b !== list[i - 1]);
-  const secs = [];
-  list.forEach((b0, i) => {
-    const b1 = list[i + 1] ?? n;
-    for (let s = b0; s < b1; s += 32) secs.push({ bar0: s, bar1: Math.min(b1, s + 32) });
-  });
-  // a lone short tail joins the section before it
-  if (secs.length > 1 && secs.at(-1).bar1 - secs.at(-1).bar0 < PH && !drops.some((d) => d.bar === secs.at(-1).bar0)) {
-    const tail = secs.pop();
-    secs.at(-1).bar1 = tail.bar1;
-  }
-  for (const s of secs) {
-    const sl = bars.slice(s.bar0, s.bar1);
+  let secs = [0, ...[...cuts].filter((b) => b > 0 && b < n).sort((a, b) => a - b)].map((bar0, i, all) => ({ bar0, bar1: all[i + 1] ?? n }));
+  const measure = (s) => {
+    const sl = bars.slice(s.bar0, s.bar1), h = Math.floor(sl.length / 2);
     s.energy = mean(sl.map((x) => x.energy));
     s.bright = mean(sl.map((x) => x.bright));
+    s.bass = mean(sl.map((x) => x.bass));
     s.tension = mean(sl.map((x) => x.tension));
     s.vec = meanVec(sl.map((x) => x.vec));
     s.hit = drops.some((d) => d.bar === s.bar0);
-    const h = Math.floor(sl.length / 2);
     s.rise = sl.length >= 2 ? mean(sl.slice(h).map((x) => x.tension)) - mean(sl.slice(0, h).map((x) => x.tension)) : 0;
+    return s;
+  };
+  secs.forEach(measure);
+  // a bar or two that sound like a neighbour belong to it; a real stop (much quieter) stays
+  for (let i = secs.length - 1; i >= 0 && secs.length > 1; i--) {
+    const s = secs[i], a = secs[i - 1], b = secs[i + 1];
+    if (s.bar1 - s.bar0 >= 4 || (!a && b.hit) || (s.hit && (!b || b.hit)) || (a && b && Math.min(a.energy, b.energy) - s.energy > 0.2)) continue;
+    const back = a && !s.hit && (!b || b.hit || dist(a.vec, s.vec) <= dist(b.vec, s.vec)); // (a crash on the first bar is still that part's first bar)
+    if (back) { a.bar1 = s.bar1; measure(a); } else { b.bar0 = s.bar0; measure(b); }
+    secs.splice(i, 1);
   }
 
-  const es = secs.map((s) => s.energy).sort((a, b) => a - b);
-  const hiCut = es[Math.floor(es.length * 0.66)] ?? 0.6;
-  const loCut = es[Math.floor(es.length * 0.34)] ?? 0.3;
+  // (the loud end of a build is not the drop)
+  const big = bigOnes(secs, n).map((x, i) => x && !(secs[i + 1]?.hit && secs[i].rise > 0.05 && secs[i].bass < secs[i + 1].bass - 0.15));
+  // a big moment the drop detector didn't call can have a build before it too
+  for (let i = secs.length - 1; i > 0; i--) {
+    const a = secs[i - 1], len = a.bar1 - a.bar0;
+    if (!big[i] || big[i - 1] || len < 12) continue;
+    const k = buildBefore(bars, a.bar1, a.bar0 + 4);
+    if (!k) continue;
+    const b = measure({ bar0: a.bar1 - k, bar1: a.bar1 });
+    a.bar1 -= k;
+    measure(a);
+    secs.splice(i, 0, b);
+    big.splice(i, 0, false);
+  }
+  const loudest = Math.max(...secs.map((s) => s.energy));
   secs.forEach((s, i) => {
-    const prev = secs[i - 1], next = secs[i + 1];
-    const high = s.energy >= hiCut && s.energy > 0.45;
-    const low = s.energy <= loCut || s.energy < 0.3;
-    if (s.hit || (high && !(next?.hit && s.rise > 0.05))) s.kind = 'drop';
-    else if (next && (next.hit || next.energy - s.energy > 0.12) && s.rise > 0.05 && s.tension > 0.3) s.kind = 'build';
-    else if (low && i === 0) s.kind = 'intro';
-    else if (low && i === secs.length - 1) s.kind = 'outro';
-    else if (low && prev && prev.energy - s.energy > 0.1) s.kind = 'break'; // a break comes down from something
-    else s.kind = i === 0 ? 'intro' : 'verse';
+    const prev = secs[i - 1], next = secs[i + 1], len = s.bar1 - s.bar0;
+    if (big[i]) s.kind = 'drop';
+    else if (next && big[i + 1] && s.rise > 0.05 && s.tension > 0.3 && len <= 16) s.kind = 'build';
+    else if (i === 0) s.kind = 'intro';
+    else if (!next && s.energy < prev.energy - 0.05 && (len <= 8 || s.energy < 0.6 * loudest)) s.kind = 'outro'; // it winds down; a long last part with a beat doesn't
+    else if (s.energy < 0.7 * loudest && s.bass < 0.5 && prev.energy - s.energy > 0.1) s.kind = 'break'; // it comes down from something, and the bass is gone
+    else s.kind = 'verse';
   });
-  // a drop that runs on past a cut is still the same drop
+  // a part that runs on past a cut is still the same part (unless it turns into
+  // something that sounds clearly different: that's a new one)
   for (let i = secs.length - 1; i > 0; i--) {
     const a = secs[i - 1], b = secs[i];
-    // (unless it turns into something that sounds clearly different: that's a new part)
-    if (a.kind === 'drop' && b.kind === 'drop' && !b.hit && b.bar1 - a.bar0 <= 32 && dist(a.vec, b.vec) < SAME_DROP) {
-      const wa = a.bar1 - a.bar0, wb = b.bar1 - b.bar0;
-      a.energy = (a.energy * wa + b.energy * wb) / (wa + wb);
-      a.bright = (a.bright * wa + b.bright * wb) / (wa + wb);
-      a.tension = (a.tension * wa + b.tension * wb) / (wa + wb);
-      a.vec = a.vec.map((x, k) => (x * wa + b.vec[k] * wb) / (wa + wb));
-      a.bar1 = b.bar1;
-      secs.splice(i, 1);
-    }
+    if (a.kind !== b.kind || b.hit || a.kind === 'build' || b.bar1 - a.bar0 > LONGEST || dist(a.vec, b.vec) >= SAME_DROP * 0.7) continue;
+    a.bar1 = b.bar1;
+    measure(a);
+    secs.splice(i, 1);
   }
   // repeats: sections that sound alike (the chorus coming back) share a group
   const groups = [];

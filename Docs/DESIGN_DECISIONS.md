@@ -6,6 +6,9 @@ Each entry is **Decision → Why → Don't undo it because…**. If you're about
 simplify something and it's listed here, that simplification probably re-breaks a
 bug or a constraint we already dealt with.
 
+(In these notes and in the code, a thing on the timeline is a *cue*. The user knows it
+as a **clip**: see "One word for each thing".)
+
 ---
 
 ## Platform & constraints
@@ -49,14 +52,22 @@ bug or a constraint we already dealt with.
 
 ### Main process runs a steady 40 Hz output tick, separate from render
 - **Decision:** `main.js` mirrors the universe buffers and sends Art-Net/sACN on
-  its own `setInterval(25ms)`, independent of the renderer's `requestAnimationFrame`.
+  its own 25 ms tick, independent of the renderer's `requestAnimationFrame`.
 - **Why:** A render stall (GC, a heavy frame) must **not** cause gaps in DMX
   output — that would strobe real fixtures. The renderer pushes buffers over IPC;
   the main process paces the wire.
+- **Each tick is set to when it is due** (v0.19.0). Windows timers are coarse: a plain
+  `setInterval(25)` fired every 31 ms, 32 times a second instead of 40.
+- **Every packet is a copy.** `socket.send` reads its buffer later; with one shared packet
+  buffer, all universes of a tick could go out with the last one's data. And sACN counts
+  its sequence *per universe*: with one counter, receivers drop packets as out of order.
+- **The show goes on while minimised:** `backgroundThrottling: false`, and a timer in
+  `app.js` moves the show on when no frames come. Before, a minimised window froze the
+  lights on stage.
 - **Don't undo:** Don't move DMX output into the renderer loop.
 
 ### Shutdown: clear the tick before closing sockets (+ guarded sends)
-- **Decision:** `window-all-closed` calls `clearInterval(outputTick)` **before**
+- **Decision:** `window-all-closed` stops the output tick **before**
   `artnetOut.close()`. Senders set `ready=false` in `close()` and wrap
   `socket.send` in try/catch.
 - **Why:** The 40 Hz tick was firing once more after the dgram socket closed →
@@ -109,15 +120,25 @@ bug or a constraint we already dealt with.
 
 ### Move/Rotate use a Three.js TransformControls gizmo, rotation is full 3-axis
 - **Decision:** `EditTools` uses `TransformControls` for Move (X/Y/Z) and Rotate
-  (X/Y/Z rings, snapped to 45°), driven through a proxy object. Rotation is a full
+  (X/Y/Z rings, snapped to 15°), driven through a proxy object. Rotation is a full
   Euler `[x,y,z]` on every fixture (`_rotObject()` in the base class).
 - **Why:** Standard 3D-editor feel, discoverable. It started yaw-only (the ask was
-  "rotate at 45°") and was widened to 3 axes when the user wanted it. The
+  "rotate at 45°"; 15° since v0.19.0, lasers need finer aim) and was widened to 3 axes
+  when the user wanted it. The
   pointerdown listener is **window capture-phase** so grabbing a fixture pre-empts
   OrbitControls before it starts an orbit.
 - **Gotcha:** `scene.add(transformControls)` is valid in three r0.165 (the helper
   split came later). Project files store rotation as `rot:[x,y,z]` (old `yaw`
   number still loads via back-compat).
+
+### Light on the floor comes from a pool of spotlights (v0.19.0)
+- **Decision:** fixtures don't own a `SpotLight`; they describe the light they give
+  (`fx.pool`) and `viz/SpotPool.js` hands a fixed set of at most 16 to the brightest.
+- **Why:** three.js pays for every spotlight at every pixel, builds a new shader whenever
+  the number of *visible* lights changes (each light that went on or off stalled the
+  picture), and past a couple of hundred the shader doesn't compile at all: big rigs
+  showed a black room. The set grows in fours and lights are dimmed to zero, never hidden.
+- **Don't undo:** don't give a fixture a light of its own, and don't toggle `.visible` on one.
 
 ---
 
@@ -138,26 +159,43 @@ bug or a constraint we already dealt with.
   cannot sample interior radius. Keep the normals + fresnel.
 - Intensity values were tuned against ACES tonemapping + bloom and the
   Room-brightness exposure control; big changes there wash the cones out.
+- **They melt away before a wall** (v0.19.0): the walls you look in through aren't drawn,
+  so a cone that ran on past them, or was cut off at them, looked broken. The shader fades
+  it over the last stretch before the room's box (`roomUniform`, shared with the lasers).
+- **Movement sizes are small on purpose:** a head pans 540°, so a size of 1 swings it
+  ±270°, twice round the room. The ready-made looks use 0.15–0.22; the old defaults of
+  0.6–0.7 spent most of the time lighting the back wall. Imports keep the file's swing.
 
 ---
 
 ## Audio / timeline / clock
 
 ### Transport is the master clock; one BPM source of truth
-- **Decision:** `Transport.time` follows `AudioEngine.currentTime` when a track is
-  loaded, else free-runs. BPM lives on the transport; the one BPM field (top bar)
-  writes `transport.bpm`, and the engine and beat grid read it.
-- **Why:** Demo is alive on launch with no track; locks to the song when loaded.
-  Two BPM inputs (sidebar + timeline) diverging was a real bug — single source
-  fixes it, and the remake reduced it to a single field.
+- **Decision:** `Transport.time` follows the song when a track is loaded, else
+  free-runs. BPM lives on the transport; the one BPM field (top bar) writes
+  `transport.bpm`, and the engine and beat grid read it.
+- **Why:** The demo is alive on launch before its song is ready; the show locks to
+  the song when loaded. Two BPM inputs (sidebar + timeline) diverging was a real
+  bug — single source fixes it, and the remake reduced it to a single field.
+
+### The lights go by what you hear, not by what was sent to the sound card (v0.19.0)
+- **Decision:** `AudioEngine` has two clocks. `position` is the sound card's: how far
+  the song has been handed over. `currentTime` is what the speakers play *now*: that,
+  minus `ctx.outputLatency` (smoothed; about 40 ms on the test PC), minus the user's
+  own offset (Settings → Sound, pref `sound.lights`). Everything you see reads
+  `currentTime`; a loop jumps by `position`, or it would play a bit past its end.
+- **Why:** 40 ms is a visible gap between a kick and its flash, and Bluetooth is far
+  worse *and* misreports itself — hence the slider, "until the lights hit on it".
+- **Don't undo:** don't read `ctx.currentTime` for anything on screen. Smooth the
+  reported latency: it jumps when the device changes, and the clock with it.
 
 ### With no track, the free-running clock loops at the show's end
-- **Decision:** `app.js` sets `transport.loopEnd` = the last cue's end every
+- **Decision:** `app.js` sets `transport.loopEnd` = the last clip's end every
   frame; with no audio loaded, `Transport.update` wraps to 0 there.
-- **Why:** The seed show is 16 s long, and the free-run clock used to run forever
-  — the app went dark after 16 s and the playhead walked off the timeline. "It
-  launches with a working show" is a core promise. With a track loaded the audio
-  clock rules and stops at the track's end as before.
+- **Why:** The free-run clock used to run forever: the app went dark after the last
+  clip and the playhead walked off the timeline. "It launches with a working show" is
+  a core promise. With a track loaded the audio clock rules and stops at the
+  track's end as before.
 
 ### Auto-BPM: band onsets, repetition, folding (rebuilt in v0.17.0)
 - **Decision:** `src/audio/bpm.js` `analyzeTempo()` works in five steps (the
@@ -186,6 +224,10 @@ bug or a constraint we already dealt with.
   "Bar 1 starts at" sets `transport.byHand` (saved as `tempoByHand`).
   Loading the same song again (opening a show, then its song) keeps it;
   another song is detected fresh.
+- **Music played by people** doesn't keep one tempo. `trackBeats()` follows the
+  real beats, but only Auto uses them; the timeline's grid stays a plain BPM, because a
+  ruler with bars of different lengths would be harder to work with than one that is a
+  little off.
 - **The window blocks for a second or two** while it listens, so a
   "Listening to…" message is shown and painted first. No worker: the
   analysis is pure and fast enough, and a worker would need the samples
@@ -261,10 +303,9 @@ bug or a constraint we already dealt with.
 - **Rendering choice — "Both":** the user explicitly chose both the 3D volumetric
   beams (fits our venue + haze) and the flat galvo preview (BEYOND's projector
   windows). Not either/or.
-- **Status:** **Stage 1 done** (patterns + 7 params as *values* + render + timeline
-  + save/load). **Stage 2 done** (keyframe envelopes — see below). Stage 3 =
-  multiple projectors/zones + palettes + an audio-reactive auto-preset for live
-  song visualizing.
+- **For a beginner the order is another one** (v0.19.0): what it looks like (pattern,
+  colour), how it moves with the music, size and place, timing. The Key Effects are
+  still all there; `LaserCueView.js` no longer leads with them.
 - **Don't undo:** Fixture cues stay for hybrid shows. The laser system is the
   strategic focus; build toward BEYOND, don't collapse the two cue kinds together
   prematurely.
@@ -272,13 +313,63 @@ bug or a constraint we already dealt with.
   the `LaserProjector` *fixture* is a separate DMX-driven model. Bridging the two
   (laser cue → DMX laser channels, or real ILDA/galvo output) is open.
 
-### Size and Position are independent (same transform in 3D and in the preview)
-- **Decision:** Both `LaserRig` paths transform a galvo point as rotate-Z →
-  `X*size + posX` → (3D only) tilt by rotX/rotY and map to metres.
-- **Why:** Stage 1's 3D path added the position *before* scaling, so in the venue
-  Position moved with Size while the 2D preview didn't — the two views disagreed.
-  BEYOND semantics: Position is where the frame sits, Size scales it in place.
-  A Node check compares the 3D buffer against the preview's canvas calls.
+### Laser light: planes and rays from one frame, not lines (v0.19.0)
+- **Decision:** `laser/frame.js` turns a pattern + its values into one frame of plain
+  numbers: *pieces* (short lines) and *dots* (standing points). In the room every
+  piece is a thin triangle of light from the projector's lens to the wall, every dot
+  a solid ray (`viz/laserLight.js`); the flat preview, the clip pictures and the
+  library thumbnails draw the same frame. Nothing is raymarched: one instanced
+  triangle or quad per piece, placed on the GPU.
+- **Why:** The first version drew the picture as bright lines hanging in the air, with
+  faint lines back to the projector. It looked like a wireframe, not like a laser.
+  What people know from shows is *sheets* you stand under and *beams* you could
+  touch, and that is what scanning a line or a point in haze makes.
+- **What makes it look right,** in order of how much it matters:
+  1. a sheet blazes when you look along its edge and is faint when you look through it;
+  2. haze scatters forwards: light coming at you is far brighter than light seen from
+     behind the projector. So the default view is the **audience**, not the overview;
+  3. light ends at the walls, floor and ceiling and leaves a sharp bright trace there;
+  4. slow smoke in the haze, so a still picture lives;
+  5. picked colours are decoded from gamma (without it every mixed colour is pale), and
+     deep blue and red get a little extra, because the eye sees them darker.
+- **Both views agree by construction:** Size and Position are independent, tilt, flip
+  and output settings are applied in `galvoMap`/`buildFrame` once. (Stage 1 computed
+  3D and 2D separately and they disagreed.) A corner of a shape gets a faint ray, as a
+  real scanner slows down there.
+- **Don't undo:** the picture must stay finite: limits `MAX_SEGS` / `MAX_DOTS`, and the
+  shaders clamp what goes into the HDR buffer, or one pixel floods the bloom.
+
+### Our own bloom (v0.19.0)
+- **Decision:** `viz/Bloom.js` (a "dual filter" bloom + a finishing pass) replaces
+  three's `UnrealBloomPass` + `OutputPass`.
+- **Why:** three's blurs a few very small copies with a narrow filter: a pin-sharp
+  source like a laser's lens got a *square* halo, and thin beams flickered as they
+  crossed pixels. Ours is round, steady and cheaper.
+
+### Flow and moves: movement you switch on, not draw (v0.19.0)
+- **Decision:** two things move a laser clip without a keyframe. **Flow**
+  (`params.flow`) runs the pattern itself: waves roll, tunnels turn. **Moves**
+  (`cue.moves`, `laser/moves.js`) are ten ready-made movements — pulse, flash, spin,
+  sway, bounce, breathe, turn, draw, strobe, follow — each with *how much* and *how
+  often*. They count the song's beats, not the clip's own time, and run on top of set
+  values or keyframes.
+- **Why:** "Make it pulse on the beat" used to mean drawing a keyframe per beat. It is
+  the first thing a beginner wants and the last thing they should have to build. Beat
+  time means every clip stays in step, and moving a clip keeps it on the beat.
+- **Moves are pure functions** of the beat and the sound's level at that moment, so the
+  same time always looks the same: scrubbing, pausing, exporting a video. "Follow the
+  sound" therefore reads levels worked out when the song loads (`audio/levels.js`), not
+  the analyser, which only knows what is coming out of the speakers right now.
+- **At most one of a kind, at most two at a time** is what Auto writes: with three,
+  nobody can say what a clip is doing.
+- **Keyframes stay, in Pro,** for what no move can do.
+- **Old shows stand still:** a file without `flow` opens with 0, or v0.18 shows would
+  start to move by themselves.
+
+### Fades belong to the clip (v0.19.0)
+- `fadeIn` / `fadeOut` in seconds on every clip (`fadeAt`), dragged at its corners. A
+  fade is where the clip meets the dark, not an effect to add; cutting a clip in two
+  gives each half its own end of it.
 
 ### Keyframe envelopes are an overlay on static params (`cue.anim`)
 - **Decision:** `cue.params` keeps a plain static value for every parameter;
@@ -312,6 +403,8 @@ bug or a constraint we already dealt with.
   value you set; edits and ◆ presses **during playback** quantise to the
   half-beat grid, so tapping ◆ lands on the beat and a slider drag records at
   most one key per half-beat instead of one per frame.
+- **Not in Simple (v0.19.0):** there no ◆ and no curves show, so quietly adding a key
+  would change something the user can't see. A slider moves the *whole* curve instead.
 
 ### Envelope editing details
 (Since v0.4.0 keys are edited in the timeline's curve lanes — see "Keyframe
@@ -367,7 +460,8 @@ curves live under the track"; these rules carried over unchanged.)
   so several cues cycling the same palette stay in step. Beat rates are a small
   fixed set (½–8 beats) — enough for shows, nothing to type.
 - The palette colour replaces `params.color` (and any colour envelope) while a
-  palette is in use; the Colour row is hidden to make that obvious.
+  palette is in use. The row of ready colours above it always gives the clip a colour
+  of its own (v0.19.0): "make it red" is one click, whatever it wore before.
 
 ### ILDA imports live in the show file (Stage 3b, v0.9.0)
 - **Decision:** an imported `.ild` is decoded once and stored **inside the show
@@ -391,148 +485,120 @@ curves live under the track"; these rules carried over unchanged.)
   outlines from a system font: no font files, no canvas text measuring, fast
   to draw, and it looks like laser lettering. Up to 12 characters, upper case.
 
-### Auto: live and pregenerated, one set of settings (Stage 3c, v0.10.0)
-- **Two modes, because they can know different things.** Live only hears
-  "now", so it reacts: smoothed slow/fast levels, a drop = the fast level
-  jumping well above the slow one, a breakdown = it falling well below.
-  Pregenerate sees the whole song, so it can plan: sections, ramps through
-  builds, a blackout gap *before* a drop, a pulse on every kick. The user asked
-  for both; the settings (intensity, change rate, colours, pattern groups,
-  pairs) are shared so they feel like one feature.
-- **Pregenerate writes ordinary cues**, not a special "auto" object: the show
-  stays editable with every existing tool, plays without the analyser, and
-  saves/undoes like anything else. Its tracks and markers carry `auto: true`
-  so a new take replaces exactly what Auto made (and nothing the user made);
-  edits to Auto cues are lost on regenerate, which the dialog says.
-- **Auto tracks go to the top** (lane 0 wins the laser), so a generated show
-  plays over hand-made laser tracks without deleting them. Mute or delete the
-  Auto track to get them back.
-- **Live Auto overrides the laser tracks** while it's on (`engine.auto`), and
-  is a performance control like the masters: on/off isn't saved or undoable,
-  and leaving Live turns it off so Program never shows a timeline that isn't
-  what's playing.
-- **Repeatable takes:** generation is seeded (mulberry32); same song + settings
-  + seed = same show. Each "new take" uses the next seed.
-- **Pairs (3c: odd / even projectors; since v0.17.0: left / right of the
-  stage, see "Sweeps and one-sided sounds").**
-- **Cheap analysis, no FFT (3c; replaced in 5a, see below):** two one-pole filters split bass/highs; bars and
-  beats come from the detected BPM grid. A 4-minute song analyses in well under
-  a second, and values are normalised to the song's own loud bars, so quiet and
-  loud masters give the same show. If the BPM is wrong, sections drift — the
-  dialog tells the user to check it.
-- **Sound input is listened to, never played back** (its analyser isn't
-  connected to the speakers), with echo cancellation / noise suppression off
-  so music isn't treated as noise. With no sound, Auto keeps going on the
-  beat instead of freezing.
+### Auto: one director, two ways to use it (rewritten in v0.19.0)
+Auto came in v0.10.0, listened properly since v0.14.0 and followed sweeps and sides
+since v0.17.0. What it *wrote* was still a string of keyframed cues that lit the
+whole room most of the time. v0.19.0 replaced the director and rebuilt the
+listening; the rules below are the current ones.
 
-### Content-aware Pregenerate (Stage 5a, v0.14.0)
-- **Rules on real features, not machine learning.** The user asked for Auto
-  to "understand drops, when to change lasers, emotion". A trained model
-  would need a runtime and a dependency (hard constraint 4) and couldn't be
-  tuned by reading it. EDM structure is regular enough for rules on good
-  features, and every rule can be explained and tested on a synthetic song
-  (`src/auto/` stays pure and Node-testable).
-- **An FFT after all.** 3c's two one-pole filters couldn't tell a riser from
-  a lead or a snare roll from hats. Our own 1024-point radix-2 FFT (hop =
-  1024, about 30 lines, no dependency) gives 5 bands, brightness (centroid),
-  low/high spectral flux and high-band flatness ("noise"). 2.5 minutes
-  analyse in about 0.2 s.
-- **Tension is the build detector.** Builds are where the snare rate, noise
-  and highs climb while the bass leaves: `tension` per bar, and a build is
-  the last 16/8/4 bars before a drop whose tension climbs quarter by quarter
-  and which don't start louder than they end. That second check stops a
-  build from swallowing the tail of the previous drop.
-- **Drops anchor the grid** (since v0.17.0 the timeline's bar 1 follows too,
-  see "Auto-BPM"). Auto-BPM's downbeat can be a beat off; drops are
-  the most reliable bar ones in dance music, so beat-level bass lifts vote on
-  the phase (only moved with ≥ 60% of votes), and section cuts snap to the
-  4-bar grid counted from the first drop.
-- **Sections from change, kinds from content.** Cuts come where the feature
-  vector jumps (novelty), plus forced cuts at drops and build starts. A
-  "break" needs a real drop in energy from the section before it, otherwise
-  it's a verse.
-- **Mood = energy × brightness** (euphoric / aggressive / dreamy / dark), a
-  simple valence-arousal map. The user chose "audio + optional mood": each
-  section's mood comes from the audio unless an overall Mood is set. Mood
-  picks the palette, the speed, the hold length and weights the patterns
-  (`PATTERN_FEEL`).
-- **Direction follows how designers program.** Changes on phrase boundaries
-  (and right after a fill, the musical "here comes something"); a build is
-  one rising cue, not many; a dark gap of ¾ beat before a drop so the drop
-  hits; the drop opens in unison with a flash; the strongest patterns are
-  saved for the biggest drop and earlier drops stay smaller, so the show
-  has an arc; repeats reuse their looks (motifs) and grow a little.
-- **Mood palettes are added to the show when used,** as ordinary palettes,
-  so cues can reference them, they save and undo, and the user can edit
-  them. Live Auto keeps its own three (Ice / Fire / Club).
+- **An Auto show knows the whole song, live Auto may not.** `generateShow()` writes
+  ordinary clips for a loaded song. `LiveDirector` runs *that same show* when the song
+  it hears is the loaded one (`follow`), and only improvises for a sound input. Before,
+  live Auto reacted to a song the app could have known by heart, and was always a beat
+  late for the drop.
+- **It writes ordinary clips**, not a special object: editable with every tool, saved,
+  undone, played without the analyser. Its tracks and markers carry `auto: true`, so a
+  new take replaces exactly what Auto made and nothing else. Edits to its clips are
+  lost with the next take; the dialog says so and Ctrl+Z brings them back. The tracks also
+  remember *which song* they are for (`auto: 'name|seconds'`): with another song loaded,
+  "Auto show" writes a new one instead of showing the old one off.
+- **Repeatable:** same song + settings + seed = same show (mulberry32).
+- **Rules, not machine learning.** A model would need a runtime (hard constraint 4) and
+  couldn't be tuned by reading it. Every rule can be explained and tested on a song
+  with known answers (`test/auto.test.mjs`, `demo/song.js`).
 
-### Sweeps and one-sided sounds (v0.17.0)
-The user asked for two things after hearing Auto on their own track: "analyze
-when audio sweeps, and copy that in laser sweeping", and "if one sound is
-mainly happening on one side, change only one laser until it returns to
-normal stereo".
-- **A sweep is the brightness gliding.** Per frame, `tilt` is the
-  log-frequency centroid (in octaves, 150 Hz–16 kHz); silence holds the last
-  value. After smoothing, a leg between two turning points is a sweep when
-  it travels ≥ 0.7 octave in 0.4–12 s and no faster than 4 octaves a second
-  (steeper is a hard cut between sections, smeared by the smoothing).
-- **The glide is a leaky integral, not the brightness itself.** The lasers
-  shouldn't sit high just because a section is bright. Inside a sweep the
-  glide adds the change (1 octave ≈ full travel, through tanh so it can't
-  stick at the limit); outside it drifts home in about 2 beats. So a filter
-  opening raises the pictures, and they come back when it stops.
-- **Sweeps move every picture up and down** (`posY`), both sides together.
-  Position is the one Key Effect Auto didn't already use, it reads as
-  "sweeping" in the room, and up = brighter matches how people describe
-  pitch and filters. Depth follows Intensity (0.3 / 0.45 / 0.6 of the
-  field). Pregenerate writes simplified keys onto each cue, so the user
-  can see and edit them.
-- **One-sided = clearly off the song's own balance.** A mid/side FFT gives
-  left and right levels per band above 250 Hz (bass is mono in practice and
-  would drown the rest). Each band's lean is normalised by its own loud
-  level, and the song's slow lean (median over ±8 s) is subtracted, so a
-  mix that sits slightly left everywhere isn't one long "left" moment.
-  Hysteresis (on 0.2, off 0.08) and a minimum length keep it from
-  chattering.
-- **Pairs = stage sides.** Lanes used to be odd / even projectors. To
-  change "the left laser", lane A is now the projectors left of the rig's
-  middle and lane B the ones right of it (centre-line projectors take
-  turns), and the tracks are named Auto Left / Auto Right. Projectors all
-  in one line front to back have no sides and keep odd / even (Auto A / B).
-- **Left is the audience's left, and the left channel.** The audience
-  stands on +z looking at the rig, which is also the camera's home view. A
-  projector's own picture can be mirrored relative to that (it may face the
-  other way), so the lean is multiplied by the sign of the projector's
-  world x axis (`leanSign`).
-- **Two lanes → an accent cue; one lane → a lean.** With a lane per side,
-  "change only one laser" is literal: the side's cue is cut, a short accent
-  (another pattern, brighter, the next palette colour) plays for the sound,
-  and the cut look resumes exactly where it would have been (envelopes are
-  sliced, the palette runs on song beats). With one projector or Pairs off
-  there is no "one laser" to change, so the picture leans towards the sound
-  (`posX`) and returns. Same-side sounds closer than half a beat merge, so
-  the old look doesn't flicker between them.
-- **Ordinary cues again.** Accents and Position keys are plain cues and
-  envelopes: editable, saved, undone, and played without the analyser.
-- **Live Auto has its own, simpler versions**, because it only hears now:
-  the glide is fast brightness minus slow brightness (past a dead zone);
-  a side is the lean of two per-channel analysers against its own slow
-  average. Sound input is mixed to one analyser, so it follows sweeps only.
-- **Two switches, both on by default** (Follow sweeps, Follow sides; Pro in
-  Live, always in the dialog). The dialog draws what was heard under the
-  energy chart, so the user can see why the lasers moved before generating.
-- **Look length follows the tempo.** "With the music" used to mean a fixed
-  number of bars. On an 82 BPM track a bar is almost 3 s, and looks held
-  twice as long as intended. The bar counts are now scaled by a power of
-  two against a 1.875 s reference bar (128 BPM). A chosen "every N bars"
-  is left alone.
-- **Drops merge only when they sound alike.** Two drops in a row with a
-  different sound (distance ≥ 0.18 between their feature vectors) stay
-  separate sections with their own looks; phrases of one drop are about
-  0.1 apart.
-- **Tuned on one real track so far.** The thresholds above were set on it
-  and on the synthetic test song. Expect to revisit them as more songs
-  arrive.
+**How it directs**
+- **Restraint first.** A drop only feels big if what came before was small. Each
+  pattern has a `light` (0 a beam or two, 1 a picture of beams or one sheet, 2 haze
+  everywhere), measured from the audience: a 2 gives 3–20 times the light of a 0. Quiet
+  parts get 0, verses 1, drops 2.
+- **A build closes in and climbs:** many beams → few, from under the middle to over
+  everyone's heads, then a strobe. Then half a second or a beat of **darkness**, then
+  one bar where every laser hits the same picture and dies away, and only then the full
+  rig.
+- **Moves, not keyframes.** What Auto writes is what a beginner can click on and off.
+  Keyframes are left for a build's climb, following a sweep, and leaning to a side.
+- **The sides differ only where they should.** The main track plays on all lasers;
+  "Auto left" and "Auto right" lie above it and only hold clips where the outer lasers
+  frame the picture, answer each other, or follow a sound on their side.
+- **What the user brought along gets its moment:** an imported pattern (a logo, mostly) is
+  in about two of three shows, once or twice, in a drop, in its own colours. The first
+  version of the new director used it in 3 % of them.
+- **Colour tells the story:** one colour a section, two in a drop, the same ones when a
+  part returns; a build already wears the drop's second colour. Rules learned by
+  looking: white never fills the room (it turns to grey fog; it is for beams and
+  strobes), red never meets green.
+- **Changes land on phrases,** neighbours never look alike, and one look per picture for
+  one-sided sounds: a new picture for each bell looked nervous.
+- **It holds a look in seconds, not bars** (`BAR_REF`, `LONGEST`): "4 bars" is twice as
+  long at 82 BPM as at 164.
+- **No drums, no hits:** a section whose drums don't stand out breathes instead of
+  pulsing, and gets no darkness before it.
+
+**How it listens** (`auto/analyze.js`; the header lists every step)
+- **On other threads** (`audio/listening.js`). The slow passes over a song took 1.4 s for a
+  short one on a fast PC, with the window standing still; on a laptop that is long enough
+  for Windows to write "Not responding" over the first thing a beginner tries. Copying the
+  sound for another thread takes 20 ms. What was heard is kept with the song
+  (`audio/heard.js`), so whoever needs it asks as before and gets it at once, and Auto can be
+  switched on in the middle of a show without a hitch.
+- One 1024-point FFT per 23 ms (our own, no dependency), averaged on the song's beats,
+  normalised to the song's loud bars, so a quiet master gives the same show.
+- **Which beat is "one"** is voted on by four witnesses: the sub coming in, chords
+  changing, the kick, the snare. No single one is right for all music.
+- **Three or four to a bar** is measured, so a waltz isn't cut in fours.
+- **A band doesn't keep one tempo.** `trackBeats()` (bpm.js) finds the beats where they
+  really fall, but only when they clearly beat the plain grid (it has to prove three
+  things). Then `an.drift` is set and the clips *follow the sound* instead of counting.
+- **Drops are where the sub comes back,** not "the bass": a snare roll has plenty of
+  bass and hides the hole before a drop.
+- **Sections** come from the set of cuts that together explain the song best (dynamic
+  programming over novelty and a liking for 8 and 16 bars). Greedy cuts put every phrase
+  after one odd two-bar tag off by two.
+- **"Drop" means the big moment of this song:** the sections above the widest gap in its
+  energies. A fixed threshold called half of a loud song a drop.
+- **Mood = energy × brightness** (euphoric / aggressive / dreamy / dark), one for the
+  big moments and one for the rest, so a show has two palettes, not four.
+
+**Sweeps and one-sided sounds** (asked for by the user in v0.17.0)
+- *"Analyze when audio sweeps, and copy that in laser sweeping."* A sweep is the
+  sound's brightness (log-frequency centroid) gliding ≥ 0.7 octave in 0.4–12 s. The
+  pictures' height follows it (`posY`), as a leaky integral: they return when it stops.
+  Where sweeps come thick and fast it is the tune, not a sweep, and nothing follows.
+- *"If one sound is mainly happening on one side, change only one laser until it
+  returns to normal stereo."* Left and right per band above 250 Hz (bass is mono in
+  practice), against the mix's own slow lean, with hysteresis. That side's lasers get an
+  accent clip for as long as it lasts; with one laser the picture leans instead.
+- **Left is the audience's left, and the left channel** (they stand on +z looking at the
+  rig). `leanSign` covers projectors that face the other way.
+- **Which lasers are "the sides"** comes from where they stand (`core/rigs.js`
+  `stageSides`): with three or more the outer ones are the sides, the inner ones carry
+  the main picture. Projectors all in one line front to back have no sides.
+
+**Live Auto by ear** (`LiveDirector` + `audio/BeatEar.js`)
+- **Loudness is judged against itself.** Each band has an `Ear`: how many decibels it is
+  below its *own* loud level. Bands come in even dB steps from −95 to −15 dB
+  (`AudioEngine.bands()`). With the old linear levels, loud music pinned the bands at the
+  top and Auto went *calm* in it, because nothing rose any more.
+- **It finds the beat** (`BeatEar`): ten seconds of onsets, which beat length makes them
+  repeat, where the bass lands. Its own clock runs on between answers and is only nudged.
+  In a simulation over 15 songs it was on the beat 94–100 % of the time for 12 of them;
+  drum and bass it counts half as fast; a ballad and a waltz defeat it.
+- **It listens to the sound, not once per picture.** The first version read an
+  `AnalyserNode` in every frame. At 60 pictures a second that was fine; at 15 it was on
+  the beat less than half the time, because kicks fell between two looks. Now the raw
+  sound since the last frame (`audio.inputSound()`) goes through our own FFT 60 times a
+  second *of sound*, which costs about 1 % of a processor core. The beat the pictures use
+  (`run(dt)`) moves on evenly with them and only leans towards what was heard, so nothing
+  stutters or runs backwards.
+- **Full power needs a clear beat** and gets a 15 s rest after 70 s, or it stops meaning
+  anything. In silence it plays on along the beat, at a medium level.
+- **Sound input is never played back**, and browser "improvements" (echo cancelling,
+  noise suppression) are off: they treat music as noise.
+- It overrides the laser tracks while on (`engine.auto`), is performance state (not
+  saved, not undoable), and leaving Live switches it off, so Program never shows a
+  timeline that isn't what's playing.
+- **Not tested with a real microphone in a real room yet**: only with a stand-in input.
 
 ### The song map (Stage 5b, v0.15.0)
 - **Correct the analysis, don't replace it.** Rules get real songs wrong
@@ -629,38 +695,87 @@ normal stereo".
 
 ## Project persistence & undo
 
-### Save/load = JSON snapshot; audio is NOT embedded
-- **Decision:** `serializeProject()`/`applyProject()` (`src/core/project.js`)
-  round-trip room + fixtures (type/patch/pos/rot/mirror) + cues (fixture and
-  laser) + settings to JSON. Audio is re-imported on load (only its name is
-  stored). Opening a file shows a notification ("Opened x: N fixtures, M cues",
-  plus a reminder to re-load the song); the file name becomes the show name.
-- **Why:** JSON is simple and already drives undo. Embedding audio needs a zip
-  container (a later item). The notification exists because a silent load failure
-  (or loading an old/empty file) looked like "cues vanished" — now you see exactly
-  what the file contained. Old files without cues are almost always an older save
-  or the wrong `lightshow-project (N).json`.
-- Output settings (Art-Net IP, sACN) are **not** in the show file — they belong
-  to the computer/network, so they're remembered per machine instead.
+### Save/load = a JSON file on disk; the song is NOT embedded
+- **Decision:** a show is a document with a file (`core/ShowFiles.js` in the page,
+  `show-files.js` in the main process). Ctrl+S writes back to it, Ctrl+Shift+S asks for
+  another name, the start screen lists the last ones. `serializeProject()` /
+  `applyProject()` (`core/project.js`) round-trip everything as JSON, the same shape undo
+  uses. The song's *name and length* are stored, not the song.
+- **Why real files (v0.19.0):** saving used to be a browser download: every Ctrl+S made
+  another `lightshow-project (N).json` in Downloads, and people opened the wrong one.
+- **Written next to the old one, then swapped in,** so a crash or a full disk can't leave
+  half a show. It is really on the disk (`fsync`) before the swap: after a power cut
+  Windows can otherwise hold the new name and none of the content.
+- **The page can't name paths.** It can only write where the user pointed in a dialog, and
+  only read shows from there and songs the user picked before. The page renders other
+  people's files; it shouldn't be able to touch the disk freely.
+- **Nothing waits for a disk.** The 40 Hz output runs in the same process. A server that is
+  switched off took 27 s to say so when we measured; the first version asked for every
+  recent show with a blocking call. File work is asynchronous, one thing after the other
+  per file, and the start screen's list doesn't wait longer than 0.7 s for any one disk.
+- **Songs come back by themselves:** each PC remembers where a song was loaded from
+  (`songs.json` in the app's own folder, *not* in the show: sharing a show shouldn't share
+  your folder names). Else a file of that name next to the show; else "Find the song…".
+  Length is stored too, because two songs can share a name.
+- **Opening something that isn't a show** puts the old one back and says why. All of it or
+  nothing: name, path, clips and undo change together, or Ctrl+S could write one show over
+  another. Bad values in one that is are set right or left out.
+- **"Find the song…" means "this is that song"**, whatever its file is called now: the tempo
+  and bar 1 the show was made with stay. Only a song of another length gets its own.
+- Output settings (Art-Net IP, sACN) are **not** in the show file — they belong to the
+  computer/network, so they're remembered per machine instead.
+
+### A show file is a stranger's text (v0.19.0)
+- People will send each other shows, so a file must be safe whatever is in it. The views are
+  HTML strings, and before v0.19.0 was released a review showed that a universe number of
+  `"><img onerror=…>` ran as code, with the page's right to save files.
+- **Checked at the door:** `applyProject()` and the module each value belongs to
+  (`cleanParams`, `cleanLaserParams`, `loadAnim`, `normalize…`, `Rig.restore`) let only
+  numbers in their range, known choices and texts in. Past that point nobody has to
+  wonder. A new field needs its check there: `test/show.test.mjs` puts nonsense into every
+  value of a full show, one at a time, and looks at what comes out.
+- **Escaped in the views** (`esc()`), names and numbers from a show alike.
+- **And no code but ours:** the page's rules (CSP in `src/index.html`) allow the app's own
+  files and the import map, named by its hash. No `'unsafe-inline'` for scripts, ever. The
+  test says the new hash when the map changes.
+
+### Nobody loses work (v0.19.0)
+- **A question before changes go** (closing, opening, starting anew): Save / Don't save /
+  Cancel.
+- **A safety copy** in the app's folder from a few seconds after the first change, and
+  after that while changes go on (not pushed back by further edits: someone working
+  non-stop is covered too). Saving, or closing on purpose, removes it. If it is still
+  there at the next start, the last run ended badly, and it is offered back.
+- **Why not autosave into the file:** a show file only changes when you say so. People try
+  things out.
+- **One app at a time.** Two would share one safety copy (the second one took the first
+  one's for a crashed run's), send two shows to the same lights and fight over the Art-Net
+  port. A second start brings the first window to the front.
+- **When the page crashes** the window offers to start again, and the work comes back. When
+  it hangs, closing says so instead of waiting for an answer forever.
+- **A song that turns out not to be one** leaves the show on screen alone: "Make a show from
+  a song" clears it only when the sound has been read.
 
 ### Undo/redo = whole-project snapshots (not a command pattern)
 - **Decision:** `history` snapshots the full serialized project on each committed
   edit; undo/redo re-applies a snapshot (100 deep).
-- **Why:** Reuses the serializer, so it covers everything (fixtures, cues, room,
-  BPM, haze/brightness, laser envelopes) with a one-line `history.record()` hook
-  per action. Simple and robust for this scale.
-- **Undo keeps your place:** undo/redo call `applyProject(..., { keepTransport:
-  true })` and re-select the cue and the fixture at the same index (cue and
-  patch order are stable in the snapshot). Edits happen at the playhead / on the
-  selection, so jumping to 0 and clearing the inspector on every Ctrl+Z (the old
-  behaviour) lost the user's place. Loading a file still stops the transport.
-- **"Edited" flag:** `History` remembers the snapshot at the last save/open;
-  "Edited" (and a • in the window title) shows whenever the current snapshot
-  differs — undoing back to the saved state clears it, which a simple "changed
-  since save" boolean wouldn't.
-- Saved envelopes go through `loadAnim()` (drops unknown parameters and malformed
-  keys, clamps and sorts) on both load and undo, so a hand-edited file can't
-  break playback.
+- **Why:** Reuses the serializer, so it covers everything (fixtures, clips, room, BPM,
+  haze, envelopes) with a one-line `history.record()` per action.
+- **What keeps it quick:** a rig that didn't change is left standing (building it again
+  takes time, and its moving heads would swing in from rest at every Ctrl+Z), and the
+  bulky data of imported patterns is kept once beside the snapshots (`Blobs`).
+- **Undo keeps your place:** the playhead stays, and tracks and clips keep their ids, so
+  the selection finds them again.
+- **"Edited" flag:** `History` remembers the snapshot at the last save/open; undoing back
+  to the saved state clears it, which a "changed since save" boolean wouldn't.
+- **The same thing must always be written the same way**, or undoing to the saved state still
+  says "Edited" (it compares text): moves and palette references are put in one order when
+  they are written, whatever order they were switched on in.
+- **A control never draws itself again on `input`.** Its `change`, which makes the undo step,
+  would fire on an element that isn't in the page any more and get lost, and with it the
+  question to save. What has to be redrawn is redrawn on `change`.
+- Saved envelopes, moves and palettes go through `loadAnim()` / `normalizeMoves()` /
+  `normalizePalettes()` on both load and undo, so a hand-edited file can't break playback.
 
 ---
 
@@ -689,13 +804,16 @@ option won each time. **Don't re-litigate these** — refine within them.
 - **Decision:** Simple shows the essentials only; Pro shows everything, with
   rarely-used controls inside collapsible "More" rows that remember being open.
   `.pro` = only in Pro; `more()` = a "More" disclosure (Pro only).
-- **What counts as Pro today:** DMX universe/address/channels (fixtures are
-  auto-patched, so beginners never need them), extra rotation axes, laser
-  tilt X/Y, visible points, scan rate, auto-key and easing, fixture-effect
-  waveform details, the beat-offset field, external-console mode and sACN.
+- **What counts as Pro today:** DMX in every form (universe, address, channels, the
+  output pill, sACN, following a console; fixtures are auto-patched, so beginners never
+  need it), keyframes in every form (◆, Auto-key, easing, the curve lanes), solo, extra
+  rotation axes, laser tilt X/Y, visible points, scan rate, waveform details, the
+  bar-1 field and ÷2 / ×2, quantised jumps, 4K video.
 - **Why:** The user chose "Both". A switch alone hides features people later
-  can't find; More rows alone still crowd beginners. Default is Pro; the
-  welcome screen (remake Stage 5) asks on first run.
+  can't find; More rows alone still crowd beginners. The first run starts in Simple
+  (v0.19.0), and the start screen shows the choice.
+- **Simple must never hide a cause.** If something Pro is at work (a value with keyframes,
+  a console in charge), Simple still has to show it or do the right thing with it.
 
 ### Look: "Studio graphite"
 - **Decision:** Neutral dark greys with a single blue accent (`--accent`).
@@ -748,20 +866,37 @@ option won each time. **Don't re-litigate these** — refine within them.
 - **Why:** Beginners find features by describing them ("add tunnel", "house
   light"); pros get keyboard access to everything without menus. Every command
   shows its shortcut, which teaches the shortcuts.
+- **In their own words** (v0.19.0): filler words are dropped ("how do I make it pulse" →
+  pulse), everyday words map to ours (color, fog, louder…), whole words beat beginnings
+  ("red" is the colour before it is "Redo"), and the guide's best answers follow under
+  the commands.
+- **"It" is what you see.** With no clip selected, "make it spin" selects the laser clips
+  playing at the playhead and changes those.
 
 ### Output settings live behind the status pill
-- **Decision:** The top bar shows a status pill ("Art-Net 127.0.0.1", amber when
-  following a console); clicking it opens the settings. Mode and sACN are Pro.
+- **Decision:** In Pro the top bar shows a status pill ("Art-Net 127.0.0.1", amber when
+  following a console); clicking it opens the settings. In Simple it is gone
+  (v0.19.0): nobody making their first show needs an IP address. Ctrl+K still finds it.
 - **Why:** Set once per venue, glanced at constantly — status in view, settings
   out of the way. Remembered per computer, not per show.
 
 ### Atmosphere and tools float on the 3D view
-- **Decision:** Select/Move/Rotate + camera reset (top-left), haze / room light /
+- **Decision:** The views and, in Build, Select/Move/Rotate (top-left), haze / room light /
   house light (top-right), "Hold for sparks" + a mouse hint (bottom-left), the
-  laser preview (bottom-right, Program).
+  laser preview (bottom-right).
 - **Why:** These change how you *see* or *touch* the venue, so they sit on it.
   The camera hint disappears for good after the first orbit; the sparks button
   only appears when the rig has spark machines.
+
+### Where you stand: views (v0.19.0)
+- `viz/Views.js`: **Audience**, **Overview**, **Top**. Until you move the camera yourself it
+  follows the task: Build looks in from outside, Program and Live stand in the crowd. After
+  that it stays where you put it, until a new show.
+- **Build has a dim work light** (`HouseLight.updateWork`), because black fixtures in a
+  black room can't be placed. It isn't part of the show: not saved, not in a video, gone
+  in full screen. The house light stays the user's own switch.
+- **An empty venue's house light follows the task** (`house: 'task'` in the show file): on
+  while you build, off for the show, until somebody switches it.
 
 ### Named tracks (remake Stage 2, v0.4.0)
 - **Decision:** The timeline is a list of tracks (`engine.tracks`, top first).
@@ -783,7 +918,7 @@ option won each time. **Don't re-litigate these** — refine within them.
   no way to name, mute or reorder parts of a show.
 
 ### Keyframe curves live under the track, lined up with the music
-- **Decision:** A laser track opens into one curve lane per animated Key
+- **Decision:** In Pro, a laser track opens into one curve lane per animated Key
   Effect (+ the parameter you last focused). Lanes span the whole timeline; each
   laser cue on the track draws its own envelope inside its time range. Keys are
   edited in place (click to add, drag, double-click / Del). The inspector keeps
@@ -793,6 +928,33 @@ option won each time. **Don't re-litigate these** — refine within them.
   a beat or a drop is the whole point of keyframing, and the narrow inspector
   canvas couldn't show that. Key times are still cue-normalised (0..1), so the
   envelope model and snapping (`timeline/snap.js`) didn't change.
+
+### The timeline behaves like a music program's (v0.19.0)
+- **You can read the show off it.** A laser clip wears its own colours and a small picture
+  of its pattern (`clipArt.js`), with its moves written underneath.
+- **What everyone tries works:** several clips at once (box, Ctrl+click, Ctrl+A), copy /
+  cut / paste / duplicate / split, Alt-drag to copy, both ends to trim, corners to fade,
+  right-click for everything (`clipEdit.js`, `overlays.js` `menu()`). Edits in the
+  inspector go to all selected clips.
+- **The view is yours while it plays.** Scroll away and it stays there until you jump or
+  press play; before, it was pulled back to the playhead in the middle of an edit.
+- **Loop (L)** plays the selected clips or the current section over and over, because that
+  is how a clip gets tuned. It holds the playhead only when it runs into the loop's end from
+  inside: whoever jumps past it hears the rest. Going to Live ends it, or a pad would jump
+  back into the loop with nothing on screen to say why.
+- **Copies keep playing on what the original did:** the clipboard remembers each track's
+  lights and projectors. A look goes where lamps can show it, a spark burst to spark
+  machines. Pasted into another show, a palette or an imported pattern of the same id but
+  other content comes along under a new id.
+- **Shift-click selects, Shift-drag moves without snapping:** which one it is shows when the
+  mouse moves, so the selection only changes on a click.
+- **A clip you can't see is striped** (`engine.coveredBy`): another one plays over it on
+  every projector it has, for most of its length. "I added it and nothing happened" was
+  the most confusing thing about tracks.
+- **Nothing you add is refused or lost:** a drop below the tracks, or on one of the other
+  kind, makes a new track; a pattern dropped on a laser clip swaps its pattern and keeps
+  the rest; a double-click looks for a track with room, never under a clip that would hide
+  it, and never on one of Auto's (the next take would delete it).
 
 ### Zoom, scroll and follow
 - **Decision:** The timeline view is `t0` (left-edge time) + `pps` (px/s).
@@ -856,32 +1018,52 @@ option won each time. **Don't re-litigate these** — refine within them.
 - **Speed uses a warped clock:** `engine._warp` accumulates (speed − 1) × dt, so
   effect time = cue-local time + warp. Changing the fader changes the *rate*
   smoothly instead of jumping every effect's phase (as `t × speed` would); a
-  seek resets it. Because the warped time drives both Hz and beat-synced
+  seek resets it, and so does the first beat after the fader is back at 100 %. (It used to
+  stay: one touch of the fader and every laser was off the beat until the next jump.)
+  Because the warped time drives both Hz and beat-synced
   effects, the bpm passed to effects is **not** also scaled.
-- **Keys:** B (blackout) works in every workspace; 1–9, ←/→ and F only in Live.
+- **Keys:** B (blackout) and F (full screen, `ui/Stage.js`) work in every workspace; 1–9
+  and ←/→ as section keys only in Live.
 - `[data-ws-only]` takes a space-separated list (`"program live"`) — CSS uses
   `~=` so one element can belong to several workspaces.
 
-### First run: welcome screen + tour (remake Stage 5, v0.7.0)
-- **Decision:** On first run (pref `welcomed` unset) a welcome screen offers
-  Demo show / Empty venue / Open a show, a Simple-or-Pro choice and a "Show me
-  around" switch (on by default). Closing it (Esc / ×) keeps the demo that's
-  already loaded. A 5-step spotlight tour (`ui/Tour.js`) walks
-  Build → Program → Live. Both reopen from Help (?) and Ctrl+K.
-- **Why:** The user chose "welcome screen + short tour". The app always boots
-  the demo first, so the welcome screen never blocks a working show and
-  skipping it costs nothing.
-- **Demo / Empty from a later open are undo steps** (`history.record()`), so
-  picking one by mistake never loses work; on first run the history is reset
-  instead. The demo is a serialized snapshot taken at boot (`DEMO_SNAPSHOT`),
-  so it can come back after edits. Known gap: the show *name* isn't in
-  snapshots, so Ctrl+Z after a swap restores the show but keeps the new name.
+### The start screen: one big button (v0.7.0, remade in v0.19.0)
+- **Decision:** the app opens with a start screen: **Make a show from a song** large on
+  top; under it the recent shows, the demo, an empty room, open a file; and Simple or Pro.
+  It comes at every start until switched off in Settings (it used to come once).
+  *Show me around* starts the 5-step tour (`ui/Tour.js`).
+- **Why:** the user's goal in their words: "an intuitive, easy for beginners, lightshow
+  maker primarily for lasers that play to music". Choosing a song is the one thing a
+  beginner already knows how to do, and the result is a whole show that moves with it.
+  Everything else is learned by changing that show.
+- **It plays right away,** with a bar over the 3D view (`ui/ShowMaker.js`): mood, energy,
+  how many lasers, a new take. You choose by watching. "More…" opens the full window.
+- **It brings its lasers** (`core/rigs.js`): 1, 2, 3, 4 or 6 along the back, turned a little
+  inwards, the right half mirrored. The *Lasers* choice only shows for a rig the app
+  made; it never touches one you placed.
+- **New here = Simple.** The first run starts in Simple; people who had the app before keep
+  what they had.
+- **The demo runs behind it,** so the first thing anyone sees is lasers, not a form.
 - **The tour blocks clicks and owns the keyboard** (capture-phase listener) so
   a stray shortcut or click can't change the show half-way. It opens any
   collapsed panel it points at and returns to the starting workspace.
-- **Empty states say the next step where you are:** the timeline's three-step
-  card floats over the empty clip area with `pointer-events: none` (drops
-  reach the track underneath); the empty-venue note is worded per workspace.
+- **Empty states say the next step where you are.** (Drops go through them:
+  `pointer-events: none`.)
+
+### The truss builds itself (v0.19.0)
+- `viz/Truss.js` draws a truss above every row of hanging lights, wires to the ceiling, and
+  a pole under anything mounted low. It follows the rig, is never saved and can't be
+  clicked. Lights used to float in the air, and "hangs from the truss" meant nothing.
+- **Why not a truss to place:** one more thing to know and to line up, for a picture.
+- Seen from straight above it's hidden, or it would cover what hangs under it.
+
+### One word for each thing (v0.19.0)
+- **In the UI, on the timeline lie *clips*,** on *tracks*: laser clips and looks. In the
+  code they are still cues (`engine.cues`, show files), because renaming those would only
+  break old files. **Never show the word "cue"** (or "Pregenerate", "Welcome", "envelope",
+  "Position Y") to the user: it's clip, Auto show, start screen, curve, Up / down.
+- **Why:** the same thing had three names (cue, clip, effect) in the panels, tooltips and
+  guide. Lighting words help the few who know them and stop everyone else.
 
 ### The user guide: Markdown in guide/, read in the app and on GitHub (v0.16.0)
 - **Decision:** The guide is plain Markdown in `guide/` (one file per topic,
@@ -907,6 +1089,55 @@ option won each time. **Don't re-litigate these** — refine within them.
   controls marked "(Pro)". Every claim was checked against the code. When the
   UI changes, update the matching page (and its screenshot if it shows the
   change).
+- **"How do I…?" is written for the search box** (v0.19.0): each heading is a question as
+  someone would type it, with a two-line answer. `GuideReader.find()` ranks it first.
+- **Big screenshots are WebP** (quality 90, about a sixth of the PNG): they show glowing
+  light, which PNG can't compress, and each release adds them to the repository again.
+
+---
+
+## Video export (v0.19.0)
+
+### The video is drawn, not filmed
+- **Decision:** `ui/VideoExport.js` takes over the main loop and draws the show picture by
+  picture at exactly 60 a second and the video's own size, encodes each with the
+  browser's H.264 encoder (WebCodecs) and writes the MP4 itself (`media/mp4.js`). The song
+  is encoded straight from the decoded file (AAC, Opus where a PC has no AAC encoder).
+- **Why not `MediaRecorder`:** it was built first and thrown away. It films in real time,
+  so a slow PC makes a jerky video, and sound against picture was off by 53–120 ms, *a
+  different amount every run*. Drawn, light and sound agree to the millisecond and every
+  PC makes the same video.
+- **Why not FFmpeg:** the same reason as everywhere: a heavy native dependency.
+- **The show is a function of time,** which is what makes this possible. Whatever is added
+  to the engine must stay one: no `performance.now()`, and `Math.random()` only for sparks
+  flying. (Heads
+  move at a real head's speed, so pictures must be drawn in order, from the start.)
+- **Bitrates are generous** (HD 14, Full HD 28, 4K 70 Mbit/s): a dark room that fills with
+  light in one picture is about the hardest thing to compress, and fell apart into blocks
+  at 12. Constant-quality mode isn't offered by the encoder here.
+- **AAC starts with no silence, Opus with 312 samples** — measured with clicks, not taken
+  from the standard; a wrong value is a constant sync error.
+- **It goes to disk while it grows,** as `name.mp4.part`; cancelling, a full disk or a crash
+  can't ruin the video it was going to replace (`video-file.js`). A finished one is never
+  thrown away: if the old one is open in a player, the new one becomes `name (2).mp4`.
+- **Everything else stands still meanwhile:** keyboard, mouse and dropped files are locked
+  out, DMX outputs rest, and closing the window asks first.
+
+---
+
+## The demo (v0.19.0)
+
+### A hand-written show with a song made of code
+- **Decision:** `demo/show.js` is an ordinary show file, written by hand in bars;
+  `demo/song.js` composes its song (78 s of house at 126 BPM) when the app starts.
+- **Why:** The demo is the first thing anyone sees, and a laser show without music says
+  nothing. A sound file would need a licence and 10 MB; code needs neither, and gives the
+  tests a song whose tempo, beats, sections and one-sided sounds are known exactly.
+- **On a worker** (`songWorker.js`, a module worker, with slices on the main thread as the
+  fallback): composing takes a couple of seconds and must not make the start screen
+  stutter. It starts at once, so it is usually ready before you've read the screen.
+- **It opens at its best moment** behind the start screen (`HIGHLIGHT`).
+- **Written by the same rules as Auto,** so it doubles as an example of them.
 
 ---
 
@@ -953,8 +1184,8 @@ option won each time. **Don't re-litigate these** — refine within them.
   downloaded. The User-Agent is the generic `LightshowStudio-updater`;
   nothing about the user or their shows is sent.
 - **Never interrupts a show:** a weekly result waits while a loaded song is
-  playing or Live is open (the song-less demo loop doesn't count — it plays
-  at every start-up). A dirty show gets "Save the show" / "Install without
+  playing or Live is open (the demo running silently behind the start screen doesn't
+  count). A dirty show gets "Save the show" / "Install without
   saving" before installing. Skip only silences the *weekly* check for that
   version; the button always shows the newest.
 - **Testing:** `LSS_UPDATE_FAKE_VERSION=0.1.0` makes the app think it's old.
@@ -990,16 +1221,22 @@ option won each time. **Don't re-litigate these** — refine within them.
 
 - **House light** (`src/viz/HouseLight.js`) is a viewport aid, **not** a DMX
   fixture — a toggleable flood (hemisphere + point + bulb) so you can see the rig.
-  It doesn't touch the hub. Opening a show re-hangs it for the show's room.
+  It doesn't touch the hub. Opening a show re-hangs it for the show's room. Its dim work
+  light in Build is described under "Where you stand".
 - **Room brightness** drives tone-mapping **exposure** + ambient, not just ambient
   — the room shell material is near-black, so ambient alone barely changes it.
 - **Haze** drives the beam shader's `uHaze` (shared uniform across all beam
   materials) **and** a gentle scene fog. The shared-uniform trick means one slider
   moves every beam.
-- **Cold sparks share address 37 on purpose** (a mirrored pair, now also
-  mirror-linked so moving one moves the other). The patch sheet flags it as a
-  collision (Pro) because surfacing overlapping addresses is correct — real
-  consoles warn too. It's not a bug.
+- **Two fixtures of one type on one address** are a pair on purpose, as on a real rig:
+  the patch sheet doesn't warn about them. Any other overlap it flags. (The demo's sparks
+  used to share address 37 and showed a warning in the very first show.)
+- **Sharpness** (`viz/Sharpness.js`): on a computer that can't keep up, the 3D view is drawn
+  with fewer pixels, one step at a time, and only while that helps; if a step brings
+  nothing, the pixels weren't the problem: it goes back, and tries again after 30 s, then
+  60, 120… It judges by the second of two slow seconds, because a show has light and heavy
+  parts, and a second that is half of each says nothing. No detail settings: nobody
+  knows what to pick, and it can be measured.
 - **Atmosphere** (haze, room light, house light) is one `Atmosphere` object so
   the viewport sliders, show files and undo all go through the same setters.
 - **Shortcuts stand down only in text fields.** Space / Ctrl+Z / V-X-C still

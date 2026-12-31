@@ -5,7 +5,7 @@
 //
 // LOOKS are the ready-made presets in the library. Pure data + helpers.
 
-import { EFFECT_BY_KEY, paramsFor } from './effects.js';
+import { EFFECT_BY_KEY, cleanParams } from './effects.js';
 
 /** Layer slots in display order, and which effect attribute fills each. */
 export const SLOTS = [
@@ -19,11 +19,9 @@ export function slotOf(effectKey) {
   return EFFECT_BY_KEY[effectKey]?.attr || 'intensity';
 }
 
-/** A layer: an effect + its own params (fresh copies, safe to mutate). */
+/** A layer: an effect + its own params (fresh copies, safe to mutate; from a file: only what makes sense). */
 export function makeLayer(effectKey, overrides = {}) {
-  const params = { ...paramsFor(effectKey), ...overrides };
-  for (const k of ['color', 'color2']) if (Array.isArray(params[k])) params[k] = [...params[k]];
-  return { effectKey, params };
+  return { effectKey, params: cleanParams(effectKey, overrides) };
 }
 
 /** Keep one layer per slot, in slot order (later layers replace earlier ones). */
@@ -46,19 +44,19 @@ const W = [1, 1, 1];
 export const LOOKS = [
   {
     key: 'rainbow-wave', name: 'Rainbow wave', hint: 'Full brightness, rainbow fan, slow pan wave',
-    layers: [['i-flat'], ['c-rainbow', { division: 4, spread: 1 }], ['p-wave', { size: 0.6, division: 4, spread: 0.5, tilt: 0.72 }]],
+    layers: [['i-flat'], ['c-rainbow', { division: 4, spread: 1 }], ['p-wave', { size: 0.2, division: 8, spread: 0.5, tilt: 0.64 }]],
   },
   {
     key: 'bass-hits', name: 'Bass hits', hint: 'Flashes on the kick, deep red',
-    layers: [['i-audio', { band: 'bass', base: 0.02 }], ['c-static', { color: [1, 0.08, 0.15] }], ['p-static', { pan: 0.5, tilt: 0.55 }]],
+    layers: [['i-audio', { band: 'bass', base: 0.02 }], ['c-static', { color: [1, 0.08, 0.15] }], ['p-static', { pan: 0.5, tilt: 0.6 }]],
   },
   {
     key: 'circle-chase', name: 'Circle chase', hint: 'One-by-one chase, two colours, circling',
-    layers: [['i-chase', { division: 1, base: 0.08 }], ['c-two', { color: [0, 0.6, 1], color2: [1, 0, 0.8] }], ['p-circle', { size: 0.6, division: 4, spread: 1 }]],
+    layers: [['i-chase', { division: 1, base: 0.08 }], ['c-two', { color: [0, 0.6, 1], color2: [1, 0, 0.8] }], ['p-circle', { size: 0.15, division: 4, spread: 1 }]],
   },
   {
     key: 'pulse-sweep', name: 'Pulse sweep', hint: 'Beat pulse fanned across the rig, cyan sweep',
-    layers: [['i-wave', { shape: 'rampdown', division: 1, spread: 1 }], ['c-static', { color: [0.1, 0.9, 1] }], ['p-wave', { size: 0.8, division: 2, spread: 1, tilt: 0.6 }]],
+    layers: [['i-wave', { shape: 'rampdown', division: 1, spread: 1 }], ['c-static', { color: [0.1, 0.9, 1] }], ['p-wave', { size: 0.22, division: 4, spread: 1, tilt: 0.6 }]],
   },
   {
     key: 'warm-wash', name: 'Warm wash', hint: 'Steady amber, pointed down',
@@ -70,7 +68,7 @@ export const LOOKS = [
   },
   {
     key: 'spark-burst', name: 'Spark burst', hint: 'Fires the cold-spark machines',
-    layers: [['sparks', { size: 0.8 }]], group: 'sparks',
+    layers: [['sparks', { size: 0.8 }]],
   },
 ];
 

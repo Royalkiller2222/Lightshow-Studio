@@ -3,8 +3,11 @@
 <head>
   <meta charset="utf-8" />
   <title>Lightshow Studio</title>
+  <!-- Only the app's own files run, and the import map below (named by its hash;
+       test/show.test.mjs says the new one when it changes). A show file, a guide
+       page or an import can't bring any code along. -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'" />
+        content="default-src 'self'; script-src 'self' 'sha256-q6r0770JtVIRJf9PSD4+Ii79dSCPXGYv58Yh9YMlSo0='; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'" />
   <link rel="stylesheet" href="style.css" />
   <script type="importmap">
     {

@@ -16,31 +16,42 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 import { UniverseHub } from './dmx/UniverseHub.js';
 import { hazeUniform } from './viz/beam.js';
+import { SpotPool } from './viz/SpotPool.js';
+import { Bloom, Finish } from './viz/Bloom.js';
+import { Sharpness } from './viz/Sharpness.js';
+import { updateLaserLight } from './viz/laserLight.js';
 import { Room } from './viz/Room.js';
 import { HouseLight } from './viz/HouseLight.js';
+import { Truss } from './viz/Truss.js';
 import { Atmosphere } from './viz/Atmosphere.js';
+import { Views } from './viz/Views.js';
 import { ShowEngine, GROUPS } from './show/ShowEngine.js';
 import { EFFECTS } from './show/effects.js';
-import { LOOKS, lookLayers, makeLayer } from './show/looks.js';
+import { LOOKS, makeLayer } from './show/looks.js';
 import { Patch } from './patch/Patch.js';
 import { FIXTURE_TYPES, fixtureType } from './fixtures/registry.js';
 import { PlacementController } from './placement/PlacementController.js';
 import { EditTools } from './placement/EditTools.js';
 import { AudioEngine } from './audio/AudioEngine.js';
+import { BeatEar } from './audio/BeatEar.js';
 import { analyzeTempo, beatOffsetAt } from './audio/bpm.js';
+import { listenTo } from './audio/listening.js';
 import { Transport } from './timeline/Transport.js';
 import { TimelinePanel } from './timeline/TimelinePanel.js';
+import { snapTime } from './timeline/snap.js';
+import { readDrop, DND_TYPE } from './timeline/dnd.js';
 import { CueInspector, effectShortName } from './timeline/CueInspector.js';
 import { LaserRig } from './laser/LaserRig.js';
 import { allPatterns, addImported, removeImported, patternByKey } from './laser/patterns.js';
 import { importIlda, MAX_FILE_BYTES } from './laser/ilda.js';
 import { Rig } from './core/Rig.js';
-import { serializeProject, applyProject, History } from './core/project.js';
+import { laserSpots, matchSpots, stageSides } from './core/rigs.js';
+import { serializeProject, applyProject, History, Blobs } from './core/project.js';
+import { ShowFiles } from './core/ShowFiles.js';
+import { DEMO_SHOW, HIGHLIGHT, SONG_NAME as DEMO_SONG, demoSong, forgetDemoSong } from './demo/demo.js';
 import { Shell, WORKSPACES } from './ui/Shell.js';
 import { TopBar } from './ui/TopBar.js';
 import { ViewportOverlay } from './ui/ViewportOverlay.js';
@@ -49,9 +60,14 @@ import { FixtureLibrary } from './ui/FixtureLibrary.js';
 import { ContentLibrary } from './ui/ContentLibrary.js';
 import { PatchSheet } from './ui/PatchSheet.js';
 import { CommandPalette } from './ui/CommandPalette.js';
+import { Stage } from './ui/Stage.js';
+import { VideoExport } from './ui/VideoExport.js';
+import { MOVES } from './laser/moves.js';
+import { LASER_COLORS } from './laser/palettes.js';
 import { LivePanel } from './ui/LivePanel.js';
 import { AutoPanel } from './ui/AutoPanel.js';
 import { AutoShowDialog } from './ui/AutoShowDialog.js';
+import { ShowMaker } from './ui/ShowMaker.js';
 import { ImportRigDialog } from './ui/ImportRigDialog.js';
 import { readMvr, mvrSource } from './import/mvr.js';
 import { readQlc, qlcSource } from './import/qlc.js';
@@ -61,8 +77,8 @@ import { LiveDirector, generateShow, normalizeAutoSettings } from './auto/direct
 import { Welcome } from './ui/Welcome.js';
 import { Tour } from './ui/Tour.js';
 import { GuideReader } from './ui/GuideReader.js';
-import { toast } from './ui/overlays.js';
-import { isTypingTarget, prefs } from './ui/dom.js';
+import { toast, ask, isAsking, isMenuOpen } from './ui/overlays.js';
+import { isTypingTarget, prefs, fmtTime } from './ui/dom.js';
 import { applyTheme, onThemeChange, tc } from './ui/theme.js';
 import { SettingsDialog } from './ui/SettingsDialog.js';
 import { Updates } from './ui/Updates.js';
@@ -70,7 +86,7 @@ import { Updates } from './ui/Updates.js';
 // The theme goes on first, so nothing is drawn in the wrong colours. The
 // window's own background follows it (seen while resizing).
 const syncWindowBackground = () => {
-  const [r, g, b] = (tc('--bg-0').match(/[d.]+/g) || []).map(Number);
+  const [r, g, b] = (tc('--bg-0').match(/[\d.]+/g) || []).map(Number);
   window.appBridge?.setBackground('#' + [r, g, b].map((n) => Math.round(n || 0).toString(16).padStart(2, '0')).join(''));
 };
 onThemeChange(syncWindowBackground);
@@ -79,26 +95,20 @@ applyTheme();
 // ---------- Renderer / scene ----------
 const canvas = document.getElementById('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0a0a0c);
+scene.background = new THREE.Color(0x050506);
 // Haze drives this: more haze => thicker air, so beam cones read as volume.
 // Beam materials don't sample fog, so cones stay bright while the room behind
 // them fades — the "light scattering through haze" look.
 scene.fog = new THREE.FogExp2(0x15151f, 0);
 
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
-const CAMERA_HOME = { pos: new THREE.Vector3(11, 7.5, 14), target: new THREE.Vector3(0, 1.8, 0) };
-camera.position.copy(CAMERA_HOME.pos);
-
 const controls = new OrbitControls(camera, canvas);
-controls.target.copy(CAMERA_HOME.target);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
-controls.maxPolarAngle = Math.PI * 0.52;
+controls.maxPolarAngle = Math.PI * 0.62; // (you can look up from the floor; Views keeps you above it)
 
 // Room fill light — the Room light control drives its intensity so a dark
 // venue can be lit enough to see geometry without flooding the beams.
@@ -109,43 +119,42 @@ scene.add(ambient);
 const hub = new UniverseHub();
 const room = new Room(scene);
 room.build(14, 18, 6);
+const views = new Views(camera, controls, room);
 const houseLight = new HouseLight(scene);
 const atmosphere = new Atmosphere({ scene, renderer, ambient, houseLight, hazeUniform });
 
 // ---------- Rig ----------
 const patch = new Patch();
-const rig = new Rig({ hub, scene, patch });
-rig.seedDemo();
+const rig = new Rig({ hub, scene, patch, room });
 const fixtures = rig.fixtures;
+const spots = new SpotPool(scene); // the light they throw on the floor and walls
+const truss = new Truss(scene, room); // what they hang from
+const hangs = (f) => !!fixtureType(f.typeKey)?.onTruss;
+// a channel no fixture owns is dark: a removed or re-patched light goes out
+patch.onChange(() => { if (hub.mode === 'internal') hub.clearUnowned(patch.entries); });
 
-// ---------- Show engine + the demo show ----------
+// ---------- Show engine ----------
 const engine = new ShowEngine(hub, fixtures);
-// Demo show: a laser track on top and a "Movers" track playing one look
-// (intensity + rainbow colour + pan wave). Two section markers on the ruler.
-const tLaser = engine.addTrack({ kind: 'laser', name: 'Laser 1', open: true });
-const tMovers = engine.addTrack({ kind: 'fixture', groupId: 'movers', name: 'Movers' });
-engine.markers = [{ t: 0, name: 'Intro' }, { t: 8, name: 'Build' }];
-engine.addCue({ layers: lookLayers('rainbow-wave'), name: 'Rainbow wave', start: 0, duration: 16, track: tMovers.id });
-// A BEYOND-style laser cue (vector pattern + the 7 parameters) with two
-// keyframed Key Effects: a full spin and a size swell across the cue.
-const seedLaser = engine.addLaserCue({ pattern: 'tunnel', start: 0, duration: 16, track: tLaser.id });
-seedLaser.params.color = [0.2, 1, 0.5];
-seedLaser.anim = {
-  rotZ: { ease: 'linear', keys: [{ t: 0, v: 0 }, { t: 1, v: 2 * Math.PI }] },
-  size: { ease: 'smooth', keys: [{ t: 0, v: 0.6 }, { t: 0.5, v: 1.2 }, { t: 1, v: 0.6 }] },
-};
-
 // ---------- Post-processing ----------
-const composer = new EffectComposer(renderer);
+// HDR (so bright light can bloom) and multisampled: thin beams and rig edges
+// stay smooth. (The renderer's own antialiasing doesn't reach a composer.)
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
 composer.addPass(new RenderPass(scene, camera));
-composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.85, 0.5, 0.82));
-composer.addPass(new OutputPass());
+composer.addPass(new Bloom({ strength: 0.75, threshold: 0.4, spread: 0.8 }));
+composer.addPass(new Finish()); // exposure, tone curve, sRGB
 
-let lastW = 0, lastH = 0;
+const sharp = new Sharpness(prefs.get('view.sharpness', 'auto')); // fewer pixels when the computer can't keep up
+let held = null; // { w, h }: the view is drawn at just this many pixels (it is being recorded)
+let lastW = 0, lastH = 0, lastRatio = 0;
 function resize() {
-  const w = canvas.clientWidth, h = canvas.clientHeight;
-  if (!w || !h || (w === lastW && h === lastH)) return;
-  lastW = w; lastH = h;
+  const w = held?.w ?? canvas.clientWidth, h = held?.h ?? canvas.clientHeight;
+  if (!w || !h) return;
+  if (w !== lastW || h !== lastH) sharp.reset();
+  const ratio = held ? 1 : Math.min(window.devicePixelRatio, 2) * sharp.scale;
+  if (w === lastW && h === lastH && ratio === lastRatio) return;
+  lastW = w; lastH = h; lastRatio = ratio;
+  renderer.setPixelRatio(ratio);
+  composer.setPixelRatio(ratio);
   renderer.setSize(w, h, false);
   composer.setSize(w, h);
   camera.aspect = w / h;
@@ -171,10 +180,6 @@ function setOutput(change) {
 }
 if (bridge) {
   bridge.onArtNetIn(({ universe, data }) => hub.applyExternal(universe, data));
-  // Mirror universe state to the main process for its steady 40 Hz output tick.
-  setInterval(() => {
-    if (hub.mode === 'internal') bridge.pushUniverses(hub.snapshotForIpc());
-  }, 25);
 }
 pushConfig();
 
@@ -186,7 +191,10 @@ const transport = new Transport(audio);
 const shell = new Shell();
 let history = null; // assigned in the Project section below
 const commit = () => history?.record();
-const project = { name: 'Demo show', song: null }; // song: the track this show's tempo belongs to
+// The show on screen, as a document: its name, its file (null = never saved) and
+// the song it was made for ({ name, length }), loaded or not.
+const DEMO_NAME = 'Demo show';
+const project = { name: DEMO_NAME, path: null, song: { name: DEMO_SONG, length: DEMO_SHOW.audioLength } };
 
 const editTools = new EditTools({
   canvas, camera, controls, scene, fixtures, grid: 0.5,
@@ -196,13 +204,8 @@ const editTools = new EditTools({
 rig.onRemoved = (fx) => editTools.onFixtureRemoved(fx);
 
 const placement = new PlacementController({
-  canvas, camera, controls, scene, fixtures, fixtureType,
-  onPlace: (key, points) => {
-    const made = rig.place(key, points);
-    if (!made.length) { toast('Universe 1 is full — remove a fixture to make room.', { kind: 'error' }); return; }
-    editTools.select(made[0]);
-    commit();
-  },
+  canvas, camera, controls, scene, fixtures, fixtureType, room,
+  onPlace: placeFixtures,
   grid: 0.5,
   trussY: 5.4,
   getMirror: () => fixtureLibrary.mirror,
@@ -210,16 +213,24 @@ const placement = new PlacementController({
 
 const cueInspector = new CueInspector({
   transport, engine,
-  onChange: () => timeline.renderCues(),
+  isPro: () => shell.pro,
+  levels: (t) => audio.levels(t),
+  fixturesOf: (cue) => engine.groupFixtures(cue.groupId).length,
+  onChange: () => timeline.render(),
+  onTint: () => timeline.refreshClips(),
   onCommit: commit,
-  onDelete: (cue) => timeline.deleteCue(cue),
+  onDelete: () => timeline.deleteSelected(),
+  onDuplicate: () => timeline.duplicate(),
   onPickParam: (cue, key) => timeline.focusCurve(cue, key),
   onSelectTrack: (track) => timeline.selectTrack(track),
+  onToFront: (cue) => timeline.bringToFront(cue),
+  onGoBuild: () => shell.setWorkspace('build'),
 });
 
 const timeline = new TimelinePanel(transport, audio, engine, document.getElementById('timeline'), {
-  onLoadAudio: loadSong,
-  onAutoShow: () => autoDialog.open(),
+  isPro: () => shell.pro,
+  onLoadAudio: takeSong,
+  onAutoShow: () => autoShow(),
   onEdit: commit,
   onSelect: (kind, obj) => onTimelineSelected(kind, obj),
   onCueMoved: () => cueInspector.refreshMeta(),
@@ -236,13 +247,12 @@ const timeline = new TimelinePanel(transport, audio, engine, document.getElement
 const overlay = new ViewportOverlay(document.getElementById('overlay'), {
   atmosphere,
   onTool: setTool,
-  onCameraReset: resetCamera,
+  views,
   onSpark: (on) => { engine.manualSpark = on; },
   onAtmosphereCommit: commit,
   hasSparks: () => fixtures.some((f) => f.profile && f.profile.has('Trigger')),
   fixtureCount: () => fixtures.length,
   workspace: () => shell.workspace,
-  onGoBuild: () => shell.setWorkspace('build'),
   labelOf: (fx) => rig.labelOf(fx),
 });
 controls.addEventListener('start', () => overlay.cameraMoved());
@@ -284,7 +294,9 @@ const inspector = new Inspector(document.getElementById('inspector'), {
   onRoomChange: setRoom,
   onRemoveFixture: removeFixture,
   onSelectFixture: (fx) => editTools.select(fx),
+  onRenamed: (fx) => { if (fx.laser) timeline.render(); }, // laser track headers name their projectors
   onLoadSong: () => timeline.pickAudio(),
+  onVideo: VideoExport.possible ? openVideo : null,
   groups: GROUPS,
   onTrackChange: () => { engine.syncTracks(); timeline.render(); commit(); },
   onMoveTrack: (track, delta) => timeline.moveTrack(track, delta),
@@ -297,8 +309,8 @@ const topBar = new TopBar(document.getElementById('topbar'), {
   transport, shell,
   getDuration: () => timeline.length,
   actions: {
-    open: openProject,
-    save: saveProject,
+    open: () => files.open(),
+    save: () => files.save(),
     undo: () => history.undo(),
     redo: () => history.redo(),
     search: () => palette.open(),
@@ -315,10 +327,39 @@ const topBar = new TopBar(document.getElementById('topbar'), {
   output: { get: () => output, set: setOutput },
 });
 
-const palette = new CommandPalette(commands);
 const guide = new GuideReader(); // the user guide (guide/*.md): Help, F1, Ctrl+K
-const updates = new Updates({ shell, transport, isDirty: () => history.dirty, save: () => saveProject() });
-const settings = new SettingsDialog({ shell, updates, resetLayout: () => shell.resetLayout() });
+const palette = new CommandPalette(commands, (q) => guide.find(q).map((g) => ({ title: g.title, run: () => guide.open(g.file, g.hash) })));
+const stage = new Stage(() => shell.workspace); // the 3D view alone, full screen
+let masters = null; // Live's masters, put aside while a video is made
+const video = new VideoExport({ // the show as a video file
+  canvas, audio, transport, bridge: window.videoBridge,
+  name: () => project.name,
+  length: () => (audio.buffer ? audio.duration : transport.loopEnd),
+  begin: (size) => {
+    deselectAll();
+    if (engine.autoSettings.source === 'input') setAuto(false); // (nobody is playing for it)
+    if (hub.mode === 'internal') bridge?.pushUniverses(hub.snapshotForIpc().map((u) => ({ ...u, data: new Uint8Array(512) }))); // real lights rest meanwhile
+    held = size;
+    resize();
+    masters = { ...engine.masters };
+    Object.assign(engine.masters, { dimmer: 1, speed: 1, size: 1, blackout: false }); // (what was set in Live isn't part of the show; a video all black would be a surprise)
+    transport.held = 0;
+    for (let i = 0; i < 120; i++) { step(1 / 60); for (const f of fixtures) f.update(1 / 60); } // (moving heads need time to get to where the show starts)
+  },
+  picture: (t, dt) => { transport.held = t; step(dt); draw(dt); },
+  end: () => { if (masters) Object.assign(engine.masters, masters); masters = null; transport.held = null; held = null; resize(); last = drawn = performance.now(); },
+});
+function openVideo() {
+  if (shell.workspace === 'build') shell.setWorkspace('program'); // the show is seen from there
+  video.open();
+}
+audio.lights = prefs.get('sound.lights', 0) / 1000;
+const updates = new Updates({ shell, transport, isDirty: () => history.dirty, save: () => files.save(), busy: () => tour.isOpen || video.busy });
+const settings = new SettingsDialog({
+  shell, updates, resetLayout: () => shell.resetLayout(),
+  sharpness: () => sharp.mode, setSharpness: (mode) => { prefs.set('view.sharpness', mode); sharp.set(mode); },
+  lights: () => Math.round(audio.lights * 1000), setLights: (ms) => { prefs.set('sound.lights', ms); audio.lights = ms / 1000; },
+});
 
 const live = new LivePanel({
   sections: document.getElementById('live-sections'),
@@ -328,6 +369,7 @@ const live = new LivePanel({
   transport, engine, shell,
   getLength: () => timeline.length,
   onSpark: (on) => { engine.manualSpark = on; },
+  onFullscreen: () => stage.toggle(),
 });
 
 // ---------- Auto (Stage 3c) ----------
@@ -338,7 +380,8 @@ const live = new LivePanel({
 //   pregenerate — analyse the whole song, then write editable laser cues onto
 //                 "Auto" tracks at the top of the timeline (an undo step).
 engine.autoSettings = normalizeAutoSettings(null);
-let autoBeat = 0; // live Auto's beat clock: the song's beat while playing, else free-running
+let autoBeat = 0; // live Auto's beat clock: the song's beat while playing, the one it hears in a sound input, else free-running
+const ear = new BeatEar(); // finds the beat in a sound input
 let autoSeed = 1; // each pregenerated take uses the next seed
 let analysisCache = null; // { buffer, bpm, offset, an }
 
@@ -351,18 +394,32 @@ async function setAuto(on) {
     return;
   }
   autoBeat = transport.beat;
-  engine.auto = new LiveDirector(engine.autoSettings, (Date.now() & 0xffff) + 1);
+  engine.auto = new LiveDirector(engine.autoSettings, (Date.now() & 0xffff) + 1, engine.palettes);
   autoPanel.sync();
   if (engine.autoSettings.source === 'input') await startSoundInput();
 }
 async function startSoundInput() {
   try {
     await audio.startInput();
+    ear.start(transport.bpm);
     toast(`Auto is listening to ${audio.inputLabel || 'the sound input'}.`, { kind: 'ok' });
   } catch (e) {
     console.warn('Sound input failed:', e);
     toast(`Couldn't open a sound input: ${e.message}. Auto follows the beat instead.`, { kind: 'error', ms: 6000 });
   }
+}
+/**
+ * What live Auto goes by. With a loaded song: that song's own show, the one
+ * Pregenerate would write next, so it knows what is coming. With a sound input:
+ * only its ears. Called every frame; it works only when something changed.
+ */
+let autoFrom = []; // what the show it runs was made from
+function feedAuto(sides) {
+  const song = engine.autoSettings.source === 'input' ? null : audio.buffer;
+  const now = [engine.auto, song, transport.bpm, transport.beatOffset, engine.autoSettings, engine.songMap, autoSeed, sides.lanes.join(), sides.leanSign, engine.palettes, engine.palettes.length];
+  if (now.every((x, i) => x === autoFrom[i])) return;
+  autoFrom = now;
+  engine.auto.follow(song && generateShow(songAnalysis(), engine.autoSettings, { palettes: engine.palettes, rig: sides, seed: autoSeed, leanSign: sides.leanSign }), engine.palettes);
 }
 function setAutoSettings(next) {
   const prev = engine.autoSettings;
@@ -378,24 +435,15 @@ function setAutoSettings(next) {
 const projectorCount = () => Math.max(1, engine.projectors().length);
 
 /**
- * Where the projectors stand, for Auto. When the left and the right get
- * different looks (Pairs), which one each projector plays: 0 = left, 1 =
- * right, as the audience sees the stage (so a sound in the left speaker
- * changes the lasers on the left). A projector on the centre line takes turns;
- * a rig with all of them on one line falls back to odd / even (bySide false).
- * leanSign: −1 when the first projector's picture runs right-to-left for the
- * audience (it hangs facing them from upstage, say), so "lean left" is right.
+ * Where the projectors stand, for Auto (core/rigs.js stageSides), and leanSign:
+ * −1 when the first projector's picture runs right-to-left for the audience
+ * (it hangs facing them from upstage, say), so "lean left" is right.
  */
 function projectorSides() {
   const projs = engine.projectors();
-  const xs = projs.map((p) => p.root.position.x);
-  const lo = Math.min(...xs), hi = Math.max(...xs), mid = (lo + hi) / 2;
-  const bySide = projs.length > 1 && hi - lo > 0.2;
-  let turn = 0;
-  const lanes = xs.map((x, i) => (!bySide ? i % 2 : Math.abs(x - mid) < 0.1 ? turn++ % 2 : x < mid ? 0 : 1));
   const rig = projs[0]?.laser || fallbackLaser;
   rig.group.updateWorldMatrix(true, false);
-  return { projs, lanes, bySide, leanSign: rig.group.matrixWorld.elements[0] < 0 ? -1 : 1 };
+  return { projs, ...stageSides(projs.map((p) => p.root.position.x)), leanSign: rig.group.matrixWorld.elements[0] < 0 ? -1 : 1 };
 }
 
 /** What the analysis heard (cached per song + grid). */
@@ -434,33 +482,41 @@ function resetSongMap() {
   history.record();
 }
 const autoTracks = () => engine.tracks.filter((t) => t.auto);
+/** The loaded song, as the Auto tracks written for it remember it. */
+const autoSong = () => `${audio.name}|${Math.round(audio.duration)}`;
+/** Is there an Auto show for the song that's loaded? (One from before v0.19 doesn't say which it was for.) */
+const hasAutoShow = () => { const t = autoTracks(); return t.length > 0 && t.every((x) => x.auto === true || x.auto === autoSong()); };
 
-/** Write a pregenerated show: replaces earlier Auto tracks + markers (one undo step). */
-function pregenerate() {
+/** Write an Auto show: replaces earlier Auto tracks + markers (one undo step). quiet: say nothing. */
+function pregenerate({ quiet = false } = {}) {
   if (!audio.buffer) return;
   const an = songAnalysis();
   const s = engine.autoSettings;
-  const { projs, lanes, bySide, leanSign } = projectorSides();
-  const pairs = s.alternate && projs.length > 1;
-  const show = generateShow(an, s, { palettes: engine.palettes, projectors: pairs ? 2 : 1, seed: autoSeed++, leanSign });
+  const rig = projectorSides();
+  const show = generateShow(an, s, { palettes: engine.palettes, rig, seed: autoSeed++, leanSign: rig.leanSign });
   setAuto(false);
   for (const t of autoTracks()) engine.removeTrack(t.id);
   engine.markers = engine.markers.filter((m) => !m.auto);
   // mood palettes the show doesn't have yet (Sunrise, Deep…) join it, editable like any palette
   for (const p of show.palettes) if (!engine.palettes.some((x) => x.id === p.id)) engine.palettes.push(p);
+  // "Auto" carries the show on every laser. The sides' tracks sit above it: while
+  // one of their clips lasts it wins that side's lasers, then the main one is back.
   const lane = {};
-  if (pairs) {
-    // lane A plays on the projectors on the left, B on the right (that's how one-sided sounds find their side)
-    lane.A = engine.addTrack({ name: bySide ? 'Auto Left' : 'Auto A', kind: 'laser', index: 0, auto: true, target: projs.filter((_, i) => lanes[i] === 0) });
-    lane.B = engine.addTrack({ name: bySide ? 'Auto Right' : 'Auto B', kind: 'laser', index: 1, auto: true, target: projs.filter((_, i) => lanes[i] === 1) });
-  } else lane.A = engine.addTrack({ name: 'Auto', kind: 'laser', index: 0, auto: true });
+  let index = 0;
+  for (const [key, name, side] of [['left', rig.apart ? 'Auto left' : 'Auto odd', 0], ['right', rig.apart ? 'Auto right' : 'Auto even', 1]]) {
+    if (show.cues.some((c) => c.lane === key)) lane[key] = engine.addTrack({ name, kind: 'laser', index: index++, auto: autoSong(), target: rig.projs.filter((_, i) => rig.lanes[i] === side) });
+  }
+  lane.all = engine.addTrack({ name: 'Auto', kind: 'laser', index, auto: autoSong() });
   for (const c of show.cues) {
     const track = lane[c.lane];
     if (!track) continue;
     const cue = engine.addLaserCue({ pattern: c.pattern, start: c.start, duration: c.duration, track: track.id });
     Object.assign(cue.params, c.params);
-    if (c.anim && Object.keys(c.anim).length) cue.anim = c.anim;
+    if (c.moves) cue.moves = c.moves;
+    if (c.anim) cue.anim = c.anim;
     if (c.colorRef) cue.colorRef = c.colorRef;
+    if (c.fadeIn) cue.fadeIn = c.fadeIn;
+    if (c.fadeOut) cue.fadeOut = c.fadeOut;
   }
   for (const m of show.markers) {
     if (engine.markers.some((x) => Math.abs(x.t - m.t) < 0.25)) continue;
@@ -472,17 +528,32 @@ function pregenerate() {
   timeline.selectCue(null);
   timeline.render();
   history.record();
+  if (quiet) return;
+  if (!transport.playing) { transport.seek(0); transport.play(); } // watch it
   const n = show.cues.length;
   const count = (k, word) => `${k} ${word}${k === 1 ? '' : 's'}`;
   const followed = [];
-  if (s.sweeps && an.sweeps?.length) followed.push(count(an.sweeps.length, 'sweep'));
-  if (s.stereo && an.sides?.length) followed.push(count(an.sides.length, 'one-sided sound'));
-  toast(`Auto show: ${count(n, 'laser cue')} over ${count(an.sections.length, 'section')}${followed.length ? `, following ${followed.join(' and ')}` : ''}. Edit anything; Ctrl+Z undoes it.`, { kind: 'ok', ms: 6000 });
+  if (show.followed.sweeps) followed.push(count(show.followed.sweeps, 'sweep'));
+  if (show.followed.sides) followed.push(count(show.followed.sides, 'one-sided sound'));
+  toast(`Auto show: ${count(n, 'laser clip')} over ${count(an.sections.length, 'section')}${followed.length ? `, following ${followed.join(' and ')}` : ''}. Edit anything; Ctrl+Z undoes it.`, { kind: 'ok', ms: 6000 });
+}
+
+/**
+ * The Auto show button. Without a song: pick one first. Simple: make the show
+ * and bring up the bar. Pro: the window with every setting and the song map.
+ */
+function autoShow() {
+  if (!audio.buffer) { timeline.pickAudio(async (file) => { if (await takeSong(file) && !showMaker.isOpen) autoShow(); }); return; }
+  if (shell.pro) { autoDialog.open(); return; }
+  const had = hasAutoShow();
+  if (!had) pregenerate({ quiet: true });
+  showMaker.show(had ? 'Your Auto show' : undefined);
+  if (!transport.playing) transport.play();
 }
 
 const autoDialog = new AutoShowDialog({
   hasSong: () => !!audio.buffer,
-  onLoadSong: () => timeline.pickAudio(),
+  onLoadSong: () => autoShow(),
   analysis: songAnalysis,
   editSection,
   resetSongMap,
@@ -490,24 +561,98 @@ const autoDialog = new AutoShowDialog({
   setSettings: setAutoSettings,
   palettes: () => engine.palettes,
   projectors: projectorCount,
-  bySide: () => projectorSides().bySide,
+  sides: projectorSides,
   autoTrackCount: () => autoTracks().length,
   onGenerate: pregenerate,
 });
+
+// ---------- A show from a song: the whole way in one go ----------
+// Pick a song and get a finished laser show, playing: a ready-made laser rig,
+// the song's tempo and sections, an Auto show on the timeline — and a bar over
+// the 3D view to change its mood while you watch.
+const LASER_NAMES = { 1: ['Laser'], 2: ['Laser left', 'Laser right'], 3: ['Laser left', 'Laser middle', 'Laser right'],
+  4: ['Laser far left', 'Laser left', 'Laser right', 'Laser far right'],
+  6: ['Laser far left', 'Laser left', 'Laser middle left', 'Laser middle right', 'Laser right', 'Laser far right'] };
+/** n projectors of a ready-made rig as show-file fixtures, placed for a room of that size. */
+const laserRig = (n, size = room.size) => laserSpots(n, size).map((s, i) => ({
+  type: 'laser', universe: 1, startAddress: null, label: LASER_NAMES[n][i], pos: s.pos, rot: s.rot, laser: s.flip ? { flipX: true } : undefined,
+}));
+/** How many lasers, when they stand like a ready-made rig; null for a rig of the user's own. */
+function readyLasers() {
+  const v = new THREE.Vector3();
+  return matchSpots(engine.projectors().map((p) => ({ pos: p.getPosition(v).toArray(), rot: p.getRotation() })), room.size);
+}
+/** Swap the ready-made lasers for n others (recorded with the show that's made next). */
+function setLasers(n) {
+  if (!readyLasers()) return; // (a rig of the user's own)
+  prefs.set('make.lasers', n);
+  for (const p of engine.projectors()) rig.remove(p);
+  for (const f of laserRig(n)) rig.restore(f);
+  for (const t of engine.tracks) if (t.kind === 'laser' && !t.auto) t.target = null; // (its projectors are gone)
+}
+
+const showMaker = new ShowMaker(document.getElementById('overlay'), {
+  getSettings: () => engine.autoSettings,
+  setSettings: setAutoSettings,
+  remake: () => { if (audio.buffer) pregenerate({ quiet: true }); else commit(); },
+  lasers: readyLasers,
+  setLasers,
+  onMore: () => autoDialog.open(),
+});
+
+/** From a sound file to a playing laser show. */
+async function makeSongShow(file) {
+  if (!(await files.mayLeave())) return false;
+  const was = history.present;
+  const mayUse = async () => history.present === was || files.mayLeave(); // (changed while the song was being read: that isn't lost without asking either)
+  const onRead = () => { // it is a song: now the show on screen may go
+    const n = prefs.get('make.lasers', 3), r = EMPTY_SHOW.room; // (not the room that is on screen now)
+    const title = file.name.replace(/\.[a-z0-9]+$/i, '').trim() || 'My show';
+    files.replace({ ...structuredClone(EMPTY_SHOW), tracks: [], fixtures: laserRig(LASER_NAMES[n] ? n : 3, { width: r.w, depth: r.d, height: r.h }), settings: { ...EMPTY_SHOW.settings, house: false } }, { name: title });
+    shell.setWorkspace('program');
+    views.reset('program');
+  };
+  if (!(await loadSong(file, { quiet: true, mayUse, onRead }))) return false;
+  pregenerate({ quiet: true });
+  timeline.fit();
+  showMaker.show();
+  transport.play();
+  return true;
+}
+
+/** Is this the demo, just as it came? (Then a song can simply take its place.) */
+const untouchedDemo = () => project.name === DEMO_NAME && !project.path && !history.dirty;
+
+/** The user has a song: from the Load button, or dropped on the window. */
+async function takeSong(file) {
+  if (untouchedDemo()) return makeSongShow(file);
+  if (engine.cues.length && (!project.song || project.song.name === DEMO_SONG)) {
+    const a = await ask({ title: `What should happen with "${file.name}"?`, text: `You can play it under "${project.name}", or let the app make a new laser show from it.`,
+      buttons: [{ id: 'cancel', label: 'Cancel' }, { id: 'new', label: 'Make a new show' }, { id: 'add', label: 'Use it in this show', primary: true }] });
+    if (a === 'new') return makeSongShow(file);
+    if (a !== 'add') return false;
+  }
+  return loadSong(file);
+}
 
 const autoPanel = new AutoPanel(live.autoRoot, {
   getSettings: () => engine.autoSettings,
   setSettings: setAutoSettings,
   isOn: () => !!engine.auto,
   toggle: () => setAuto(!engine.auto),
-  onPregenerate: () => autoDialog.open(),
+  onPregenerate: () => { shell.setWorkspace('program'); autoShow(); },
   palettes: () => engine.palettes,
   projectors: projectorCount,
   director: () => engine.auto,
   hasSong: () => !!audio.buffer,
+  heardTempo: () => (audio.inputOn && ear.sure > 0.3 ? Math.round(ear.bpm) : 0),
 });
 // Auto is a Live control: leaving Live hands the lasers back to the timeline.
-shell.onChange(() => { if (shell.workspace !== 'live' && engine.auto) setAuto(false); });
+// And a loop is one for programming: a show would never get out of it.
+shell.onChange(() => {
+  if (shell.workspace !== 'live' && engine.auto) setAuto(false);
+  if (shell.workspace === 'live' && transport.loop) timeline.stopLoop();
+});
 
 // ---------- Selection -> inspector ----------
 // The inspector follows the most recent pick: a timeline item (cue, track or
@@ -516,7 +661,7 @@ shell.onChange(() => { if (shell.workspace !== 'live' && engine.auto) setAuto(fa
 let lastPicked = null; // 'fixture' | 'timeline'
 function timelinePick() {
   if (shell.workspace !== 'program') return null;
-  if (timeline.selected) return { kind: 'cue', cue: timeline.selected };
+  if (timeline.selected) return { kind: 'cue', cue: timeline.selected, others: [...timeline.selection] };
   if (timeline.selectedTrack) return { kind: 'track', track: timeline.selectedTrack };
   if (timeline.selectedMarker) return { kind: 'marker', marker: timeline.selectedMarker };
   return null;
@@ -537,18 +682,18 @@ function onTimelineSelected(kind) {
   if (kind) lastPicked = 'timeline';
   updateInspector();
 }
-shell.onChange(() => updateInspector());
+let wasPro = shell.pro;
+atmosphere.setBuilding(shell.workspace === 'build');
+shell.onChange(() => {
+  atmosphere.setBuilding(shell.workspace === 'build');
+  if (shell.pro !== wasPro) { wasPro = shell.pro; timeline.render(); } // (keyframes show in Pro only)
+  updateInspector();
+});
 
 // ---------- Actions ----------
 function setTool(mode) {
   editTools.setMode(mode);
   overlay.setTool(mode);
-}
-
-function resetCamera() {
-  camera.position.copy(CAMERA_HOME.pos);
-  controls.target.copy(CAMERA_HOME.target);
-  controls.update();
 }
 
 function setBpm(v) {
@@ -594,10 +739,16 @@ function setRoom(w, d, h) {
   commit();
 }
 
+/** The + in the library: into the next free spot, as a mirrored pair when that's switched on. */
 function addFixture(key) {
-  const fx = rig.spawn(key);
-  if (!fx) { toast('Universe 1 is full — remove a fixture to make room.', { kind: 'error' }); return; }
-  editTools.select(fx);
+  const pair = fixtureLibrary.mirror && key !== 'podium', p = rig.freeSpot(key, pair);
+  placeFixtures(key, pair ? [p, { x: -p.x, y: p.y, z: p.z }] : [p]);
+}
+function placeFixtures(key, points) {
+  const made = rig.place(key, points);
+  if (!made.length) return;
+  if (made[0].laser) timeline.render(); // laser track headers name their projectors
+  editTools.select(made[0]);
   commit();
 }
 
@@ -610,7 +761,8 @@ function removeFixture(fx) {
 /** Del: whatever the inspector shows (cue / track / marker), else the selected fixture. */
 function deleteSelection() {
   const t = inspector.target;
-  if (t?.kind === 'cue') timeline.deleteCue(t.cue);
+  if (t?.kind === 'cue' && timeline.curves.sel) timeline.curves.remove(); // a keyframe is picked out in its curve
+  else if (t?.kind === 'cue') timeline.deleteSelected();
   else if (t?.kind === 'track') timeline.deleteTrack(t.track);
   else if (t?.kind === 'marker') timeline.deleteMarker(t.marker);
   else if (editTools.selected) removeFixture(editTools.selected);
@@ -623,67 +775,116 @@ function deselectAll() {
   timeline.selectCue(null);
 }
 
-async function loadSong(file) {
-  let listening = null;
+let songTurn = 0; // two songs picked in a row: the last one wins
+let reading = 0;  // songs being read right now
+
+/**
+ * Load a song: a File the user picked or dropped, or { name, data } read from
+ * disk (or { name, buffer }: the demo's) for a show that was opened (forShow).
+ * Finds the tempo and bar 1 — except for a show's own song, whose clips already
+ * sit on the saved grid; found: the user says this file is that song. quiet: only
+ * speak up about problems. It is a sound file, and has been read: mayUse() has
+ * the last word (false: leave it), onRead(): it is about to be used.
+ * True when it is loaded, null when another one came in between (or mayUse said no).
+ */
+async function loadSong(src, { forShow = false, found = false, quiet = false, mayUse = null, onRead = null } = {}) {
+  let turn = ++songTurn;
+  // (decoding and listening take a few seconds, on other threads: what's on screen goes on)
+  const listening = src.buffer ? () => {} : toast(`Listening to "${src.name}"…`, { ms: 600000 }); // (the demo's is ready)
+  reading++;
   try {
-    await audio.load(file);
+    const buffer = src.buffer || await audio.decode(src.data ? new Uint8Array(src.data).buffer : await src.arrayBuffer());
+    if (turn === songTurn) await listenTo(buffer);
+    if (turn !== songTurn) return null;
+    if (mayUse) { listening(); if (!(await mayUse()) || turn !== songTurn) return null; }
+    if (onRead) { onRead(); turn = ++songTurn; } // (it may have put another show on screen, which sends the song away)
     transport.pause();
+    audio.setBuffer(buffer, src.name);
+    if (src.name !== DEMO_SONG) forgetDemoSong();
     transport.seek(0);
-    // Listening to the whole song (tempo, beat, bars) blocks the window for a
-    // second or two: say so first and let the message paint.
-    listening = toast(`Listening to "${audio.name}"…`, { ms: 60000 });
-    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-    // A tempo the user set by hand for this very song stays (opening a saved
-    // show, then loading its song again); otherwise detect it.
-    const kept = transport.byHand && project.song === audio.name;
+    // The tempo stays when it was made for this very song: an opened show's own
+    // song (which may have got another file name since), or one whose tempo the
+    // user set by hand and loads again.
+    const own = project.song, long = own && !!own.length && Math.abs(own.length - audio.duration) >= 1;
+    const kept = !!own && (forShow || (!long && (found || (transport.byHand && own.name === src.name))));
     let tempo = null;
-    if (!kept) {
+    if (kept) { if (own.name !== src.name) for (const t of autoTracks()) t.auto = autoSong(); } // (still that song's Auto show)
+    else {
       tempo = analyzeTempo(audio.buffer);
       transport.bpm = tempo.bpm;
       transport.beatOffset = tempo.offset;
       transport.byHand = false;
       alignBars();
     }
-    project.song = audio.name;
-    listening();
+    rawAnalysis(); // (quick now, and Auto in Live wants it in the middle of a show)
+    project.song = { name: src.name, length: Math.round(audio.duration * 100) / 100 };
+    if (src instanceof File) window.showBridge?.rememberSong(src, audio.duration);
     topBar.syncBpm();
     timeline.onAudioLoaded();
+    if (forShow) { if (!history.dirty) history.reset(); return true; } // opening a show isn't an edit
     commit();
     const bpm = transport.bpm;
-    let note = `${bpm} BPM`;
+    if (found && kept) { toast(`"${src.name}" fits this show.`, { kind: 'ok' }); return true; }
+    if (quiet && !(tempo && tempo.confidence < 0.1)) return true;
+    let note = `${found && own ? `it is ${fmtTime(audio.duration, false)} long, the show's song was ${fmtTime(own.length, false)}. New tempo: ` : ''}${bpm} BPM`;
     if (kept) note += ' (the tempo you set)';
     else if (tempo.confidence < 0.1) note = `no steady beat found, so the grid is a guess (${bpm} BPM). Set the tempo by hand if you need the grid`;
-    else if (tempo.alt && tempo.margin < 1.25 && Math.abs(tempo.alt / bpm - 2) < 0.02) note += '. Counting it twice as fast? Press ×2 next to the tempo';
-    else if (tempo.alt && tempo.margin < 1.25 && Math.abs(tempo.alt / bpm - 0.5) < 0.01) note += '. Counting it half as fast? Press ÷2 next to the tempo';
-    toast(`Loaded "${audio.name}" — ${note}.`, { kind: 'ok', ms: note.length > 30 ? 7000 : 3200 });
+    toast(`Loaded "${audio.name}": ${note}.`, { kind: 'ok', ms: 9000, action: quiet ? null : { label: 'Make a show from it', run: () => autoShow() } });
+    // both ways of counting fit the music: offer the other one
+    const f = tempo?.alt && tempo.confidence >= 0.1 && tempo.margin < 1.25 && [2, 0.5].find((x) => Math.abs(tempo.alt / bpm - x) < 0.02);
+    if (f && !quiet) toast(`You might count this song ${f === 2 ? 'twice' : 'half'} as fast.`, { ms: 12000, action: { label: `Use ${Math.round(bpm * f * 100) / 100} BPM`, run: () => scaleTempo(f) } });
+    return true;
   } catch (e) {
-    listening?.();
+    if (turn !== songTurn) return null;
     console.warn('Audio load failed:', e.message);
-    toast(`Couldn't load that song: ${e.message}`, { kind: 'error' });
-  }
+    const why = e.name === 'EncodingError' ? "it isn't a sound file this app can read (mp3, wav, ogg, m4a and flac work)" : e.message;
+    toast(`Couldn't load "${src.name}": ${why}.`, { kind: 'error', ms: 6000 });
+    return false;
+  } finally { reading--; listening(); }
+}
+
+/** No song (another show is on screen). */
+function clearSong() {
+  songTurn++;
+  if (!audio.buffer) return;
+  audio.setBuffer(null);
+  analysisCache = null;
+  timeline.onAudioLoaded();
 }
 
 // ---------- Project: save / open / undo ----------
-const ctx = { room, houseLight, placement, rig, patch, engine, transport, audio, atmosphere, timeline, editTools };
+const ctx = { room, houseLight, placement, rig, patch, engine, transport, project, atmosphere, timeline, editTools };
 
+const blobs = new Blobs();
 history = new History({
-  snapshot: () => JSON.stringify(serializeProject(ctx)),
-  // Keep the playhead, the open cue and the selected fixture across undo/redo —
-  // edits happen at the playhead / on the selection, so jumping to 0 or
-  // clearing the inspector would lose the user's place. Cue and patch order are
-  // stable in the snapshot, so an index finds the same object again (or
-  // nothing, if the undo removed it).
+  snapshot: () => JSON.stringify(serializeProject(ctx, blobs)),
+  // Keep the playhead and what is selected across undo/redo — edits happen at
+  // the playhead / on the selection, so jumping to 0 or clearing the inspector
+  // would lose the user's place. Cues and tracks come back under their ids; what
+  // the undo removed is simply not selected any more.
   restore: (json) => {
-    const cueIdx = engine.cues.indexOf(timeline.selected);
-    const trkIdx = engine.tracks.indexOf(timeline.selectedTrack);
-    const mkIdx = engine.markers.indexOf(timeline.selectedMarker);
-    const fxIdx = patch.entries.findIndex((e) => e.fixture === editTools.selected);
+    const data = blobs.unpack(JSON.parse(json));
+    const ids = [...timeline.selection].map((c) => c.id), main = timeline.selected?.id, trk = timeline.selectedTrack?.id;
+    const mk = timeline.selectedMarker && { ...timeline.selectedMarker };
+    const at = patch.entries.findIndex((e) => e.fixture === editTools.selected), was = patch.entries[at];
+    const fx = was && { label: was.label, type: was.fixture.typeKey };
+    // The song itself can't be undone. When the snapshot belongs to another one
+    // (or none), the tempo stays the loaded song's.
+    const other = audio.buffer && data.audioName !== project.song?.name;
+    const tempo = other && { bpm: transport.bpm, beatOffset: transport.beatOffset, byHand: transport.byHand };
     const picked = lastPicked;
-    applyProject(ctx, JSON.parse(json), { keepTransport: true });
-    if (fxIdx >= 0 && patch.entries[fxIdx]) editTools.select(patch.entries[fxIdx].fixture);
-    if (cueIdx >= 0 && engine.cues[cueIdx]) timeline.selectCue(engine.cues[cueIdx]);
-    else if (trkIdx >= 0 && engine.tracks[trkIdx]) timeline.selectTrack(engine.tracks[trkIdx]);
-    else if (mkIdx >= 0 && engine.markers[mkIdx]) timeline.selectMarker(engine.markers[mkIdx]);
+    applyProject(ctx, data, { undo: true });
+    if (tempo) Object.assign(transport, tempo);
+    if (fx) {
+      const same = (e) => e && e.label === fx.label && e.fixture.typeKey === fx.type;
+      const again = same(patch.entries[at]) ? patch.entries[at] : patch.entries.find(same);
+      if (again) editTools.select(again.fixture); else editTools.deselect();
+    }
+    const again = engine.cues.filter((c) => ids.includes(c.id));
+    const track = engine.tracks.find((t) => t.id === trk), marker = mk && engine.markers.find((m) => m.name === mk.name && Math.abs(m.t - mk.t) < 1e-6);
+    if (again.length) timeline._select(again, again.find((c) => c.id === main) || again[0]);
+    else if (track) timeline.selectTrack(track);
+    else if (marker) timeline.selectMarker(marker);
     lastPicked = picked;
     updateInspector();
     topBar.syncBpm();
@@ -695,52 +896,76 @@ history.onChange(() => {
   topBar.setHistory(history.canUndo, history.canRedo);
   topBar.setDirty(history.dirty);
   document.title = `${history.dirty ? '• ' : ''}${project.name} — Lightshow Studio`;
+  showMaker.render(); // (undo may have brought other lasers or another mood back)
   patchSheet.render(); // mirror links aren't patch events; keep the twin column current
   editTools.refresh(); // re-glow the twin and re-seat the gizmo after inspector edits / undo
   // (the inspector re-renders itself when what it shows changes — see Inspector.frame)
 });
+applyProject(ctx, structuredClone(DEMO_SHOW));
+transport.play(); // it plays behind the start screen, without its song until someone wants to watch
 history.reset();
 topBar.setProject(project.name);
 
-function saveProject() {
-  const blob = new Blob([JSON.stringify(serializeProject(ctx), null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${project.name.replace(/[\\/:*?"<>|]+/g, '-') || 'show'}.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  history.markSaved();
-  toast(`Saved "${a.download}"`, { kind: 'ok' });
+const files = new ShowFiles({
+  project, history,
+  apply: (data) => applyProject(ctx, data),
+  toFile: (snap) => JSON.stringify(blobs.unpack(JSON.parse(snap)), null, 1),
+  loadSong: (song) => loadSong(song, { forShow: true }),
+  builtInSong: async (name) => (name === DEMO_SONG ? { name, buffer: await demoSong(audio.ctx) } : null),
+  clearSong,
+  pickSong: () => timeline.pickAudio((file) => loadSong(file, { found: true })),
+  onRenamed: () => showName(),
+  onReplaced: () => {
+    welcome.hide(); // (its song may still take a while)
+    views.reset(shell.workspace); // (its room has another size)
+    setAuto(false);
+    showMaker.hide(); // (it belongs to the show before; makeSongShow brings it back)
+    timeline.stopLoop();
+    showName();
+    topBar.syncBpm();
+    autoPanel.sync();
+    updateInspector();
+  },
+});
+/** The name in the top bar and the window title. */
+function showName() {
+  topBar.setProject(project.name);
+  document.title = `${history.dirty ? '• ' : ''}${project.name} — Lightshow Studio`;
 }
 
-const projFile = document.createElement('input');
-projFile.type = 'file';
-projFile.accept = '.json,application/json';
-projFile.hidden = true;
-document.body.appendChild(projFile);
-function openProject() { projFile.click(); }
-projFile.addEventListener('change', async () => {
-  const file = projFile.files[0];
-  projFile.value = '';
-  if (!file) return;
-  try {
-    const data = JSON.parse(await file.text());
-    applyProject(ctx, data);
-    project.name = file.name.replace(/\.json$/i, '');
-    project.song = data.audioName || null;
-    topBar.setProject(project.name);
-    topBar.syncBpm();
-    history.reset();
-    const nFix = (data.fixtures || []).length;
-    const nCue = (data.cues || []).length;
-    const song = data.audioName ? ` Load "${data.audioName}" again to hear it.` : '';
-    toast(`Opened "${file.name}": ${nFix} fixture${nFix === 1 ? '' : 's'}, ${nCue} cue${nCue === 1 ? '' : 's'}.${song}`, { kind: 'ok', ms: 5000 });
-  } catch (e) {
-    console.error('Project load failed:', e);
-    toast(`Couldn't open "${file.name}": ${e.message}`, { kind: 'error', ms: 5000 });
-  }
-});
+// ---------- Library items dropped on the 3D view ----------
+// "Put that laser in the room" — it goes onto the timeline at the playhead.
+canvas.addEventListener('dragover', (e) => { if (shell.workspace === 'program' && e.dataTransfer?.types.includes(DND_TYPE)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+canvas.addEventListener('drop', (e) => { const item = shell.workspace === 'program' && readDrop(e); if (item) { e.preventDefault(); timeline.addItem(item); } });
+
+// ---------- Files dropped on the window ----------
+// A song, a show or anything the app can import: just drop it anywhere.
+const dropHint = document.createElement('div');
+dropHint.className = 'drop-hint';
+dropHint.hidden = true;
+dropHint.innerHTML = '<div><b>Drop it here</b><span>A song (mp3, wav, m4a…), a show, or a file to import (ILDA, MVR, QLC+, xLights)</span></div>';
+document.body.appendChild(dropHint);
+const hasFiles = (e) => !!e.dataTransfer?.types.includes('Files');
+let dropDepth = 0;
+window.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); dropDepth++; dropHint.hidden = video.busy; });
+window.addEventListener('dragleave', (e) => { if (hasFiles(e) && --dropDepth <= 0) { dropDepth = 0; dropHint.hidden = true; } });
+window.addEventListener('dragover', (e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+window.addEventListener('drop', (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  dropDepth = 0;
+  dropHint.hidden = true;
+  if (!video.busy) takeFiles([...e.dataTransfer.files]);
+}, true);
+async function takeFiles(list) {
+  const kind = (f) => (/\.json$/i.test(f.name) ? 'show' : /\.ilda?$/i.test(f.name) ? 'ilda' : /\.(mvr|qxw|xsq)$/i.test(f.name) ? 'rig' : f.type.startsWith('audio/') || /\.(mp3|wav|ogg|oga|opus|m4a|aac|flac|weba)$/i.test(f.name) ? 'song' : null);
+  const of = (k) => list.filter((f) => kind(f) === k);
+  if (of('show').length) return files.openDropped(of('show')[0]);
+  if (of('ilda').length) await importIlda_(of('ilda'));
+  if (of('rig').length) return readRigFile(of('rig')[0]);
+  if (of('song').length) return takeSong(of('song')[0]);
+  if (!of('ilda').length) toast(`"${list[0]?.name}" isn't something this app can open.`, { kind: 'error', ms: 5000 });
+}
 
 // ---------- ILDA import (laser frames from other laser software) ----------
 // Imported patterns belong to the show: they're saved inside its file and
@@ -752,11 +977,14 @@ ildFile.multiple = true;
 ildFile.hidden = true;
 document.body.appendChild(ildFile);
 function importIldaFile() { ildFile.click(); }
-ildFile.addEventListener('change', async () => {
-  const files = [...ildFile.files];
+ildFile.addEventListener('change', () => {
+  const list = [...ildFile.files];
   ildFile.value = '';
+  importIlda_(list);
+});
+async function importIlda_(list) {
   const done = [];
-  for (const file of files) {
+  for (const file of list) {
     try {
       if (file.size > MAX_FILE_BYTES) throw new Error(`it's over ${MAX_FILE_BYTES / 1048576} MB`);
       const { pattern, notes } = importIlda(await file.arrayBuffer(), file.name);
@@ -773,13 +1001,13 @@ ildFile.addEventListener('change', async () => {
     shell.setWorkspace('program');
     history.record();
   }
-});
+}
 function removeImportedPattern(key) {
   const pat = patternByKey(key);
   if (!pat) return;
   const n = engine.patternUsers(key).length;
   if (n) {
-    toast(`"${pat.label}" is used by ${n} laser cue${n === 1 ? '' : 's'}. Change or delete ${n === 1 ? 'it' : 'them'} first.`, { kind: 'error', ms: 5000 });
+    toast(`"${pat.label}" is used by ${n} laser clip${n === 1 ? '' : 's'}. Change or delete ${n === 1 ? 'it' : 'them'} first.`, { kind: 'error', ms: 5000 });
     return;
   }
   removeImported(key);
@@ -806,10 +1034,12 @@ const importRigDialog = new ImportRigDialog({
   room: () => ({ ...room.size }),
   onImport: applyRigImport,
 });
-rigFile.addEventListener('change', async () => {
+rigFile.addEventListener('change', () => {
   const file = rigFile.files[0];
   rigFile.value = '';
-  if (!file) return;
+  if (file) readRigFile(file);
+});
+async function readRigFile(file) {
   try {
     if (file.size > MAX_RIG_BYTES) throw new Error(`it's over ${MAX_RIG_BYTES / 1048576} MB`);
     if (/\.qxw$/i.test(file.name)) importRigDialog.open(qlcSource(readQlc(await file.text()), file.name));
@@ -819,7 +1049,7 @@ rigFile.addEventListener('change', async () => {
     console.warn('Rig import failed:', e);
     toast(`Couldn't read "${file.name}": ${e.message}`, { kind: 'error', ms: 6000 });
   }
-});
+}
 function applyRigImport({ entries, room: size, replace, fit, show = null, replaceCues = true }) {
   deselectAll();
   if (replace) rig.clear();
@@ -835,7 +1065,7 @@ function applyRigImport({ entries, room: size, replace, fit, show = null, replac
   shell.setWorkspace(show && !entries.length ? 'program' : 'build');
   history.record();
   const clashes = entries.length ? rig.patch.collisions().filter(Boolean).length : 0; // only news when we patched
-  const parts = [entries.length && `${made} fixture${made === 1 ? '' : 's'}`, show && `"${show.name}" (${show.cues} cue${show.cues === 1 ? '' : 's'})`].filter(Boolean);
+  const parts = [entries.length && `${made} fixture${made === 1 ? '' : 's'}`, show && `"${show.name}" (${show.cues} clip${show.cues === 1 ? '' : 's'})`].filter(Boolean);
   const song = show?.audio.length ? ` Load the song (${show.audio.join(', ')}) to hear it.` : '';
   toast(`Imported ${parts.join(' and ')}.${clashes ? ` ${clashes} overlap in the patch — see the Patch sheet.` : ''}${song} Ctrl+Z undoes it.`, { kind: clashes ? 'info' : 'ok', ms: 7000 });
 }
@@ -873,80 +1103,151 @@ function addImportedShow(show, replaceCues) {
 // ---------- Commands (Ctrl+K) ----------
 function commands() {
   const list = [];
-  const add = (group, title, run, keys = '', when = null) => list.push({ group, title, run, keys, when });
-  add('Show', 'Play / pause', () => transport.toggle(), 'Space');
-  add('Show', 'Stop and go to the start', () => transport.stop());
-  add('Show', 'Load a song…', () => timeline.pickAudio());
-  add('File', 'Save the show', saveProject, 'Ctrl+S');
-  add('File', 'Open a show…', openProject, 'Ctrl+O');
-  add('Edit', 'Undo', () => history.undo(), 'Ctrl+Z');
-  add('Edit', 'Redo', () => history.redo(), 'Ctrl+Y');
-  add('Edit', 'Delete the selection', deleteSelection, 'Del');
-  add('Edit', 'Deselect', deselectAll, 'Esc');
-  for (const w of WORKSPACES) add('Go to', `${w.label} workspace`, () => shell.setWorkspace(w.id), w.keys);
-  for (const t of FIXTURE_TYPES) add('Add fixture', t.label, () => { shell.setWorkspace('build'); addFixture(t.key); });
-  add('File', 'Import an ILDA laser file…', importIldaFile);
-  add('File', 'Import a rig (MVR)…', importRigFile);
-  add('File', 'Import a QLC+ workspace…', importRigFile);
-  add('File', 'Import an xLights sequence…', importRigFile);
-  for (const p of allPatterns()) add('Add laser cue', p.label, () => { shell.setWorkspace('program'); timeline.addLaserCueAt(p.key); });
-  for (const l of LOOKS) add('Add look', l.name, () => { shell.setWorkspace('program'); timeline.addLookAt(l.key); });
-  for (const e of EFFECTS) add('Add effect', effectShortName(e) + (e.attr === 'color' ? ' (colour)' : e.attr === 'position' ? ' (movement)' : ''), () => { shell.setWorkspace('program'); timeline.addFixtureCueAt(e.key); });
-  add('Timeline', 'Add a marker at the playhead', () => { shell.setWorkspace('program'); timeline.addMarker(); }, 'M');
-  add('Timeline', 'Add a laser track', () => { shell.setWorkspace('program'); timeline.addTrack('laser'); });
-  add('Timeline', 'Add a fixture track', () => { shell.setWorkspace('program'); timeline.addTrack('fixture'); });
-  add('Timeline', 'Zoom in', () => timeline.zoom(1.5), 'Ctrl+wheel');
-  add('Timeline', 'Zoom out', () => timeline.zoom(1 / 1.5));
-  add('Timeline', 'Fit the whole show', () => timeline.fit());
-  for (const m of engine.markers) add('Go to marker', m.name, () => transport.seek(m.t));
-  add('Tools', 'Select tool', () => setTool('select'), 'V');
-  add('Tools', 'Move tool', () => setTool('move'), 'X');
-  add('Tools', 'Rotate tool', () => setTool('rotate'), 'C');
-  add('View', 'Reset the camera', resetCamera);
-  add('View', 'House light on', () => { atmosphere.setHouse(true); commit(); }, '', () => !atmosphere.house);
-  add('View', 'House light off', () => { atmosphere.setHouse(false); commit(); }, '', () => atmosphere.house);
-  add('View', 'Show / hide the library', () => shell.togglePanel('left'));
-  add('View', 'Show / hide the inspector', () => shell.togglePanel('right'));
-  add('View', 'Show / hide the timeline or patch sheet', () => shell.togglePanel('bottom'));
-  add('View', 'Switch to Simple mode', () => shell.setPro(false), '', () => shell.pro);
-  add('View', 'Switch to Pro mode', () => shell.setPro(true), '', () => !shell.pro);
-  add('Output', 'Output settings…', () => topBar.openOutput());
-  add('Live', 'Blackout on / off', () => live.toggleBlackout(), 'B');
-  add('Live', 'Auto (live) on', () => { shell.setWorkspace('live'); setAuto(true); }, 'A', () => !engine.auto);
-  add('Live', 'Auto (live) off', () => setAuto(false), 'A', () => !!engine.auto);
-  add('Show', 'Pregenerate an Auto show…', () => autoDialog.open());
-  add('Live', 'Fullscreen', () => live.toggleFullscreen(), 'F');
-  add('Live', 'Reset masters', () => { Object.assign(engine.masters, { dimmer: 1, speed: 1, size: 1 }); live.syncMasters(); });
-  add('Help', 'Open the user guide', () => guide.open(), 'F1');
-  add('Help', 'Keyboard shortcuts', () => topBar.openHelp(), '?');
-  add('Help', 'Take the tour', () => tour.start());
-  add('Help', 'Show the welcome screen', () => openWelcome());
-  add('App', 'Settings…', () => settings.open(), 'Ctrl+,');
-  add('App', 'Theme and colours…', () => settings.open());
-  add('App', 'Check for updates', () => updates.check(), '', () => updates.available);
-  add('File', 'New show (empty venue)', () => startShow('empty'));
-  add('File', 'Load the demo show', () => startShow('demo'));
+  // words: what else someone might type to find it
+  const add = (group, title, run, { keys = '', when = null, words = '' } = {}) => list.push({ group, title, run, keys, when, words });
+  const inProgram = (fn) => () => { shell.setWorkspace('program'); fn(); };
+  const picked = () => shell.workspace === 'program' && timeline.selection.size > 0;
+  // "make it red" means the selected laser clip, or else the lasers you see right now
+  const clip = timeline.selected?.kind === 'laser';
+  const showing = () => (shell.workspace === 'program' ? timeline.lasersNow() : []);
+  const lasers = () => clip ? shell.workspace === 'program' : showing().length > 0;
+  const onLasers = (fn) => () => { // (selected again too: the inspector may be showing a light instead)
+    if (clip) timeline.selectCues([...timeline.selection], timeline.selected); else timeline.selectCues(showing());
+    fn(cueInspector.laser);
+  };
+  const them = clip ? 'Selected laser clip' : 'Lasers on screen';
+
+  add('Show', 'Play / pause', () => transport.toggle(), { keys: 'Space', words: 'start stop watch' });
+  add('Show', 'Stop and go to the start', () => transport.stop(), { words: 'rewind beginning' });
+  add('Show', 'Make a show from a song…', () => timeline.pickAudio(makeSongShow), { words: 'music mp3 auto new laser show automatic generate' });
+  add('Show', 'Load a song…', () => timeline.pickAudio(), { words: 'music mp3 wav audio import open track' });
+  add('Show', 'Make an Auto show from the song', inProgram(autoShow), { words: 'automatic generate pregenerate program lasers' });
+  add('Show', 'Auto show: every setting…', () => autoDialog.open(), { when: () => !!audio.buffer, words: 'song map sections mood intensity' });
+  if (VideoExport.possible) add('Show', 'Save as a video…', openVideo, { words: 'export record movie film mp4 youtube share render' });
+  add('Show', 'Watch full screen', () => stage.toggle(), { keys: 'F', words: 'fullscreen projector big' });
+  for (const m of MOVES) add(them, `${m.label}: ${m.hint.toLowerCase()}`, onLasers((v) => v.toggleMove(m.key)), { when: lasers, words: 'move music beat effect animate' });
+  LASER_COLORS.forEach((c, i) => add(them, `Colour: ${c.name.toLowerCase()}`, onLasers((v) => v.pickColor(i)), { when: lasers, words: 'color change' }));
+  add('Edit', 'Undo', () => history.undo(), { keys: 'Ctrl+Z', words: 'back mistake' });
+  add('Edit', 'Redo', () => history.redo(), { keys: 'Ctrl+Y' });
+  add('Edit', 'Copy the clips', () => timeline.copy(), { keys: 'Ctrl+C', when: picked });
+  add('Edit', 'Paste at the playhead', inProgram(() => timeline.paste()), { keys: 'Ctrl+V', when: () => !!timeline.clipboard });
+  add('Edit', 'Duplicate the clips', () => timeline.duplicate(), { keys: 'Ctrl+D', when: picked, words: 'copy again repeat' });
+  add('Edit', 'Split at the playhead', inProgram(() => timeline.split()), { keys: 'S', words: 'cut slice' });
+  add('Edit', 'Select every clip', inProgram(() => timeline.selectAll()), { keys: 'Ctrl+A' });
+  add('Edit', 'Delete the selection', deleteSelection, { keys: 'Del', words: 'remove clip cue fixture track marker keyframe' });
+  add('Edit', 'Deselect', deselectAll, { keys: 'Esc' });
+  add('File', 'Save the show', () => files.save(), { keys: 'Ctrl+S' });
+  add('File', 'Save the show as…', () => files.save({ as: true }), { keys: 'Ctrl+Shift+S', words: 'copy' });
+  add('File', 'Open a show…', () => files.open(), { keys: 'Ctrl+O', words: 'load file' });
+  add('File', 'New show (empty venue)', () => startShow('empty'), { words: 'start blank' });
+  add('File', 'Load the demo show', () => startShow('demo'), { words: 'example' });
+  add('File', 'Import an ILDA laser file…', importIldaFile, { words: 'ild animation logo' });
+  add('File', 'Import a rig (MVR)…', importRigFile, { words: 'grandma vectorworks' });
+  add('File', 'Import a QLC+ workspace…', importRigFile, { words: 'qxw' });
+  add('File', 'Import an xLights sequence…', importRigFile, { words: 'xsq' });
+  for (const w of WORKSPACES) add('Go to', `${w.label} workspace`, () => shell.setWorkspace(w.id), { keys: w.keys, words: w.hint });
+  for (const p of allPatterns()) add('Add laser clip', p.label, inProgram(() => timeline.addLaserCueAt(p.key)), { words: 'pattern cue effect' });
+  for (const l of LOOKS) add('Add look', l.name, inProgram(() => timeline.addLookAt(l.key)), { words: `${l.hint} lights` });
+  for (const e of EFFECTS) add('Add effect', effectShortName(e) + (e.attr === 'color' ? ' (colour)' : e.attr === 'position' ? ' (movement)' : ''), inProgram(() => timeline.addFixtureCueAt(e.key)), { words: 'lights' });
+  for (const x of FIXTURE_TYPES) add('Add fixture', x.label, () => { shell.setWorkspace('build'); addFixture(x.key); }, { words: 'light new' });
+  add('Timeline', 'Loop the selection or this section', inProgram(() => timeline.toggleLoop()), { keys: 'L', words: 'repeat over again' });
+  add('Timeline', 'Add a marker at the playhead', inProgram(() => timeline.addMarker()), { keys: 'M', words: 'section name intro drop' });
+  add('Timeline', 'Add a laser track', inProgram(() => timeline.addTrack('laser')));
+  add('Timeline', 'Add a lights track', inProgram(() => timeline.addTrack('fixture')), { words: 'fixture' });
+  add('Timeline', 'Zoom in', () => timeline.zoom(1.5), { keys: 'Ctrl+wheel', words: 'bigger closer' });
+  add('Timeline', 'Zoom out', () => timeline.zoom(1 / 1.5), { words: 'smaller' });
+  add('Timeline', 'Fit the whole show', () => timeline.fit(), { words: 'zoom all' });
+  add('Timeline', 'Tempo: half as fast', () => scaleTempo(0.5), { words: 'bpm slower halve' });
+  add('Timeline', 'Tempo: twice as fast', () => scaleTempo(2), { words: 'bpm faster double' });
+  for (const m of engine.markers) add('Go to marker', m.name, () => transport.seek(m.t), { words: 'section jump' });
+  add('Tools', 'Select tool', () => setTool('select'), { keys: 'V' });
+  add('Tools', 'Move tool', () => setTool('move'), { keys: 'X', words: 'position fixture' });
+  add('Tools', 'Rotate tool', () => setTool('rotate'), { keys: 'C', words: 'turn aim fixture' });
+  add('View', 'Stand in the audience', () => views.pick('audience'), { words: 'camera crowd' });
+  add('View', 'Look at the room from outside (overview)', () => views.pick('overview'), { words: 'camera' });
+  add('View', 'Look from above (plan)', () => views.pick('top'), { words: 'camera top' });
+  const haze = (d) => () => { atmosphere.setHaze(atmosphere.haze + d); commit(); };
+  add('View', 'More haze', haze(0.2), { words: 'fog smoke beams visible thicker' });
+  add('View', 'Less haze', haze(-0.2), { words: 'fog smoke thinner' });
+  add('View', 'House light on', () => { atmosphere.setHouse(true); commit(); }, { when: () => !atmosphere.house, words: 'bright room see' });
+  add('View', 'House light off', () => { atmosphere.setHouse(false); commit(); }, { when: () => atmosphere.house, words: 'dark room' });
+  add('View', 'Show / hide the library', () => shell.togglePanel('left'), { words: 'panel' });
+  add('View', 'Show / hide the inspector', () => shell.togglePanel('right'), { words: 'panel' });
+  add('View', 'Show / hide the timeline or patch sheet', () => shell.togglePanel('bottom'), { words: 'panel' });
+  add('View', 'Switch to Simple mode', () => shell.setPro(false), { when: () => shell.pro, words: 'easy beginner' });
+  add('View', 'Switch to Pro mode', () => shell.setPro(true), { when: () => !shell.pro, words: 'advanced keyframes dmx' });
+  add('Output', 'Output settings…', () => topBar.openOutput(), { words: 'art-net sacn dmx ip real lights console' });
+  add('Live', 'Blackout on / off', () => live.toggleBlackout(), { keys: 'B', words: 'dark all off' });
+  add('Live', 'Auto (live) on', () => { shell.setWorkspace('live'); setAuto(true); }, { keys: 'A', when: () => !engine.auto, words: 'microphone listen dj automatic' });
+  add('Live', 'Auto (live) off', () => setAuto(false), { keys: 'A', when: () => !!engine.auto });
+  add('Live', 'Reset masters', () => { Object.assign(engine.masters, { dimmer: 1, speed: 1, size: 1 }); live.syncMasters(); }, { words: 'brightness speed size' });
+  add('Help', 'Open the user guide', () => guide.open(), { keys: 'F1', words: 'manual how documentation' });
+  add('Help', 'Keyboard shortcuts', () => topBar.openHelp(), { keys: '?', words: 'keys' });
+  add('Help', 'Take the tour', () => tour.start(), { words: 'tutorial learn' });
+  add('Help', 'Show the start screen', () => openWelcome(), { words: 'welcome recent' });
+  add('App', 'Settings…', () => settings.open(), { keys: 'Ctrl+,', words: 'preferences options' });
+  add('App', 'Theme and colours…', () => settings.open(), { words: 'dark light blackout skin' });
+  add('App', 'Check for updates', () => updates.check(), { when: () => updates.available, words: 'version' });
   return list;
 }
 
 // ---------- Keyboard shortcuts ----------
+/** Keys that work on the timeline (Program). True when it took one. */
+function timelineKey(e, k, ctrl) {
+  if (ctrl) {
+    if (k === 'c') timeline.copy();
+    else if (k === 'x') timeline.cut();
+    else if (k === 'v') timeline.paste();
+    else if (k === 'd') timeline.duplicate();
+    else if (k === 'a') timeline.selectAll();
+    else return false;
+    return true;
+  }
+  const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  if (by && e.target.type !== 'range') { // Alt: move the clips; else the playhead (Shift: by a bar)
+    const beats = by * (e.shiftKey ? 4 : 1), step = 60 / (transport.bpm || 120);
+    if (e.altKey) timeline.nudge(beats);
+    else transport.seek(snapTime(transport, transport.time + beats * step));
+    return true;
+  }
+  if (e.altKey) return false;
+  if (e.key === 'Home') transport.seek(0);
+  else if (e.key === 'End') transport.seek(timeline.length);
+  else if (k === 's') timeline.split();
+  else if (k === 'l') timeline.toggleLoop();
+  else return false;
+  return true;
+}
+
+window.addEventListener('keydown', (e) => { // while a video is recorded, nothing but its own buttons
+  if (video.busy && !e.target.closest?.('.rec-bar')) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
+const dialogs = [guide, autoDialog, settings, updates, importRigDialog, video];
 window.addEventListener('keydown', (e) => {
   if (e.key === 'F1') { e.preventDefault(); if (!guide.isOpen) guide.open(); return; }
-  if (palette.isOpen || welcome.isOpen || tour.isOpen || autoDialog.isOpen || guide.isOpen || settings.isOpen || updates.isOpen) return; // they handle their own keys
+  if (e.key === 'Escape') { // (they do this themselves too, but not when the focus has got lost)
+    const open = dialogs.find((d) => d.isOpen && d.state !== 'downloading');
+    if (open) { e.preventDefault(); open.close(); return; }
+  }
+  if (palette.isOpen || welcome.isOpen || tour.isOpen || dialogs.some((d) => d.isOpen) || isAsking() || isMenuOpen()) return; // they handle their own keys
   const typing = isTypingTarget(e.target);
   const ctrl = e.ctrlKey || e.metaKey;
   const k = e.key.toLowerCase();
 
-  if (ctrl && k === 's') { e.preventDefault(); saveProject(); return; }
-  if (ctrl && k === 'o') { e.preventDefault(); openProject(); return; }
+  if (ctrl && k === 's') { e.preventDefault(); if (!e.repeat) files.save({ as: e.shiftKey }); return; }
+  if (ctrl && k === 'o') { e.preventDefault(); if (!e.repeat) files.open(); return; }
   if (ctrl && k === 'k') { e.preventDefault(); palette.open(); return; }
   if (ctrl && e.key === ',') { e.preventDefault(); settings.open(); return; }
   if (typing) return; // let text fields keep their keys (incl. native text undo)
+  if (e.target.tagName === 'SELECT' && !ctrl && !['Delete', 'Escape'].includes(e.key)) return; // a list just used: letters and arrows are for choosing
+  // holding a key down does its thing once (only stepping and undoing go on)
+  if (e.repeat && !/^Arrow/.test(e.key) && !(ctrl && (k === 'z' || k === 'y'))) { if (k === ' ') e.preventDefault(); return; }
 
   if (ctrl && k === 'z' && !e.shiftKey) { e.preventDefault(); history.undo(); return; }
   if (ctrl && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); history.redo(); return; }
   const ws = ctrl && WORKSPACES[Number(k) - 1];
   if (ws) { e.preventDefault(); shell.setWorkspace(ws.id); return; }
+  if (shell.workspace === 'program' && timelineKey(e, k, ctrl)) { e.preventDefault(); return; }
   if (ctrl || e.altKey) return;
 
   // Live workspace: pads on 1–9, ← / → sections, B blackout, F fullscreen.
@@ -954,10 +1255,10 @@ window.addEventListener('keydown', (e) => {
     if (/^[1-9]$/.test(e.key)) { live.jump(Number(e.key) - 1); return; }
     if (e.key === 'ArrowLeft') { e.preventDefault(); live.step(-1); return; }
     if (e.key === 'ArrowRight') { e.preventDefault(); live.step(1); return; }
-    if (k === 'f') { live.toggleFullscreen(); return; }
     if (k === 'a') { setAuto(!engine.auto); return; }
   }
   if (k === 'b') { live.toggleBlackout(); return; }
+  if (k === 'f') { stage.toggle(); return; }
 
   switch (k) {
     case 'v': setTool('select'); break;
@@ -968,102 +1269,152 @@ window.addEventListener('keydown', (e) => {
     case 'm': if (shell.workspace === 'program') timeline.addMarker(); else return; break;
     case '?': topBar.openHelp(); break;
     case '/': if (e.shiftKey) topBar.openHelp(); else return; break; // '?' on layouts that report the base key
-    case 'delete': case 'backspace':
-      if (e.target.tagName !== 'INPUT') deleteSelection(); // never from a focused slider
-      break;
+    // (not Backspace: right after typing a name it's meant for the text)
+    case 'delete': deleteSelection(); break;
     default: return;
   }
 });
 
 // ---------- First run: welcome screen + tour ----------
-// The demo show is built above; keep a snapshot of it so "Demo show" can come
-// back later from the welcome screen (or Ctrl+K) after other edits.
-const DEMO_SNAPSHOT = serializeProject(ctx);
 const EMPTY_SHOW = {
-  app: 'lightshow-studio', version: DEMO_SNAPSHOT.version,
-  room: DEMO_SNAPSHOT.room,
-  settings: { bpm: 120, beatOffset: 0, haze: DEMO_SNAPSHOT.settings.haze, brightness: DEMO_SNAPSHOT.settings.brightness, house: true },
+  app: 'lightshow-studio', version: DEMO_SHOW.version,
+  room: { w: 14, d: 18, h: 6 },
+  settings: { bpm: 120, beatOffset: 0, haze: 0.6, brightness: 0.9, house: 'task' },
   fixtures: [],
   tracks: [{ name: 'Laser 1', kind: 'laser', open: true }, { name: 'Lights', kind: 'fixture', groupId: 'all' }],
   cues: [], markers: [], audioName: null,
 };
 
 /**
- * Replace the current show with the demo or an empty venue. The swap is an
- * undo step (Ctrl+Z brings the old show back) — except on first run, where
- * there's nothing to go back to.
+ * Start anew: the demo show or an empty venue, as a fresh document. The show on
+ * screen is offered to be saved first (not on first run: it's the demo).
  */
-function startShow(id, { firstRun = false } = {}) {
-  if (id === 'open') { openProject(); return; }
+async function startShow(id, { firstRun = false } = {}) {
+  if (id === 'open') return files.open();
+  if (!firstRun && !(await files.mayLeave())) return false;
   const empty = id === 'empty';
-  applyProject(ctx, structuredClone(empty ? EMPTY_SHOW : DEMO_SNAPSHOT));
-  project.name = empty ? 'Untitled show' : 'Demo show';
-  project.song = null;
-  topBar.setProject(project.name);
-  topBar.syncBpm();
-  resetCamera();
-  if (firstRun) history.reset();
-  else history.record();
+  files.replace(structuredClone(empty ? EMPTY_SHOW : DEMO_SHOW), { name: empty ? 'Untitled show' : DEMO_NAME });
   shell.setWorkspace(empty ? 'build' : 'program');
-  updateInspector();
-  if (!firstRun) toast(empty ? 'New empty venue — Ctrl+Z brings the last show back.' : 'Demo show loaded — Ctrl+Z brings the last show back.', { kind: 'ok', ms: 4500 });
+  views.reset(shell.workspace);
+  if (!empty) await demoSongOn(true);
+  return true;
 }
 
-const tour = new Tour({ shell, onEnd: () => prefs.set('toured', true) });
+/** The demo's song, made and listened to (in the background from the start, so "Watch the demo" doesn't wait). */
+const demoReady = async () => { const b = await demoSong(audio.ctx); await listenTo(b); return b; };
+
+/** The demo on screen gets its song (if it is still the demo by the time that's ready, and nobody picked another). */
+async function demoSongOn(play) {
+  if (reading && !play) return; // (the user's own song is on its way)
+  const making = toast('Making the demo song…', { ms: 60000 }), turn = songTurn;
+  const buffer = await demoReady();
+  making();
+  if (turn !== songTurn || project.song?.name !== DEMO_SONG || audio.buffer) return; // (the user's own song came first)
+  await loadSong({ name: DEMO_SONG, buffer }, { forShow: true });
+  if (play) transport.play();
+}
+
+const tour = new Tour({ shell, onEnd: () => { prefs.set('toured', true); updates.nudge(); } });
 const welcome = new Welcome({
   shell,
-  onStart: (id, { tour: wantTour, keep }) => {
+  recent: () => window.showBridge?.recent(),
+  onRecent: (path) => files.openPath(path),
+  onStart: async (id) => {
     prefs.set('welcomed', true);
-    if (!keep) startShow(id, { firstRun: welcomeFirstRun });
-    welcomeFirstRun = false;
-    // Opening a file shows a picker; start the tour straight away either way.
-    if (wantTour) setTimeout(() => tour.start(), id === 'open' ? 0 : 60);
+    if (id === 'song') timeline.pickAudio(makeSongShow);
+    else if (id === 'tour') { if (untouchedDemo()) demoSongOn(false); tour.start(); }
+    else if (id === 'guide') guide.open();
+    else startShow(id);
   },
+  onClose: () => { prefs.set('welcomed', true); if (untouchedDemo()) demoSongOn(false); },
 });
-let welcomeFirstRun = false;
 function openWelcome() {
   if (tour.isOpen) tour.end(false);
   palette.close?.();
-  welcomeFirstRun = false;
-  welcome.open({ firstRun: false, dirty: history.dirty });
+  welcome.open();
 }
-if (!prefs.get('welcomed', false)) {
-  welcomeFirstRun = true;
-  welcome.open({ firstRun: true });
-} else if (prefs.get('startup.welcome', false)) {
-  // (Settings → "Show the welcome screen every time"): the demo is what's
-  // loaded, so picking a show replaces it without an undo step
-  welcomeFirstRun = true;
-  welcome.open({ firstRun: false });
+
+/** What the app opens with: work a crash left behind, else the start screen. */
+async function begin() {
+  for (let lost; (lost = await files.lost());) { // (several, when it went wrong more than once: the newest first)
+    const when = new Date(lost.at).toLocaleString(undefined, { weekday: 'long', hour: '2-digit', minute: '2-digit' });
+    const a = await ask({ firm: true, title: `Bring back "${lost.name}"?`, text: `The app closed before your last changes were saved (${when}). Nothing is lost: they were kept for you.`,
+      buttons: [{ id: 'no', label: 'Throw them away', danger: true }, { id: 'yes', label: 'Bring them back', primary: true }] });
+    if (a === 'yes' && await files.restore(lost)) return;
+    if (a !== 'no') break; // (asked again next time)
+    await files.forgetLost();
+  }
+  const first = !prefs.get('welcomed', false);
+  if (first && prefs.get('pro', null) === null) shell.setPro(false); // new here: start simple
+  if (first || prefs.get('startup.welcome', true)) { transport.seek(HIGHLIGHT); welcome.open(); demoReady(); }
+  else demoSongOn(false);
 }
+views.reset(shell.workspace, { now: true });
+shell.onChange(() => views.follow(shell.workspace));
+begin();
 
 // Once a week (Settings → Updates), a few seconds after start-up.
 updates.startWeekly();
 
 // ---------- Main loop ----------
-const clock = new THREE.Clock();
-function animate() {
-  requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), 0.1);
+let last = performance.now(), drawn = last, sent = 0;
+/** Real time passed: the show moves on, and what it does goes out to the lights. */
+function tick() {
+  const now = performance.now(), dt = Math.min((now - last) / 1000, 0.1);
+  last = now;
+  step(dt);
+  // mirror the universes to the main process, which sends them out 40 times a second
+  if (bridge && hub.mode === 'internal' && now - sent > 15) { sent = now; bridge.pushUniverses(hub.snapshotForIpc()); }
+  return dt;
+}
 
+/** Building, not watching: help is drawn into the room (a work light, where a laser points). */
+const building = () => shell.workspace === 'build' && !stage.on && !video.busy;
+
+/** The show moves on by dt seconds: clock, Auto, engine. */
+function step(dt) {
   // No track loaded: the free-running clock loops over the show (last cue end).
   transport.loopEnd = engine.cues.reduce((m, c) => Math.max(m, c.start + c.duration), 0);
   transport.update(dt);
   // Feed the current viewport selection to the "Selection" cue group.
   const sel = editTools.selected;
   engine.setSelection(sel ? (sel.mirror ? [sel, sel.mirror] : [sel]) : []);
+  engine.aim = sel?.laser && building() ? [sel, sel.mirror] : null; // the selected laser shows where it points
   engine.beatOffset = transport.beatOffset || 0;
   if (engine.auto) {
     // live Auto: hear the song or the sound input; follow the song's beat while it plays
     const input = engine.autoSettings.source === 'input' && audio.inputOn;
-    autoBeat = transport.playing ? transport.beat : autoBeat + (dt * transport.bpm) / 60;
+    const bands = input ? audio.inputBands() : audio.bands();
+    if (input) { const s = audio.inputSound(); ear.take(s.samples, s.rate, s.lost); }
+    autoBeat = input ? ear.run(dt) : transport.running ? transport.beat : autoBeat + (dt * transport.bpm) / 60;
     const sides = projectorSides();
     engine.auto.lanes = sides.lanes;
     engine.auto.leanSign = sides.leanSign;
-    engine.auto.update({ beat: autoBeat, bands: input ? audio.inputBands() : audio.bands(), lean: input ? 0 : audio.lean(), dt, palettes: engine.palettes });
+    feedAuto(sides);
+    engine.auto.update({ beat: autoBeat, time: transport.running && !input ? transport.time : null, bands, lean: input ? 0 : audio.lean(), pulse: input ? ear.sure : null, dt, palettes: engine.palettes });
   }
-  engine.update(transport.time, transport.bpm, audio.bands());
+  engine.update(transport.time, transport.bpm, audio.levels(transport.time));
+}
+
+/** The room as it is now, dt after the last picture. */
+function draw(dt) {
+  houseLight.updateWork(building(), video.busy ? 1 : dt);
   for (const f of fixtures) f.update(dt);
+  truss.update(fixtures, hangs, camera);
+  spots.update(fixtures);
+  updateLaserLight(dt, camera, renderer.domElement.height);
+  composer.render();
+}
+// No frames come while the window is minimised, but the show must go on: the
+// song is playing and real lights may be listening.
+setInterval(() => { if (performance.now() - drawn > 100 && !video.busy) tick(); }, 20);
+
+function animate() {
+  requestAnimationFrame(animate);
+  if (video.busy) return; // it draws the show itself, picture by picture
+  const before = drawn, dt = tick();
+  drawn = last;
+  sharp.frame(drawn - before);
 
   timeline.frame();
   cueInspector.frame();
@@ -1074,8 +1425,8 @@ function animate() {
   autoPanel.frame();
   overlay.drawLaser(engine);
 
-  controls.update();
+  views.update(dt);
   resize();
-  composer.render();
+  draw(dt);
 }
 animate();

@@ -1,5 +1,5 @@
 // Floating controls on top of the 3D view: the Select / Move / Rotate tools
-// and camera reset (top-left), atmosphere — haze, room light, house light —
+// (Build) and the camera's views (top-left), atmosphere — haze, room light, house light —
 // (top-right), the cold-spark button + mouse hint (bottom-left), and the laser
 // galvo preview (bottom-right, Program and Live) with a switcher for which
 // projector it shows (all of them overlaid, or one). Atmosphere lives here rather than
@@ -7,11 +7,12 @@
 
 import { icon } from './icons.js';
 import { prefs, esc } from './dom.js';
+import { VIEWS } from '../viz/Views.js';
 
 const TOOLS = [
   { id: 'select', icon: 'pointer', label: 'Select', key: 'V' },
   { id: 'move', icon: 'move', label: 'Move', key: 'X' },
-  { id: 'rotate', icon: 'rotate', label: 'Rotate (45° steps)', key: 'C' },
+  { id: 'rotate', icon: 'rotate', label: 'Rotate (15° steps)', key: 'C' },
 ];
 
 export class ViewportOverlay {
@@ -19,9 +20,9 @@ export class ViewportOverlay {
    * @param {HTMLElement} root
    * @param {object} deps
    *   atmosphere: Atmosphere (haze / brightness / house light + onChange),
-   *   onTool(mode), onCameraReset(), onSpark(on), onAtmosphereCommit(),
+   *   onTool(mode), views (viz/Views.js), onSpark(on), onAtmosphereCommit(what),
    *   hasSparks(): bool, fixtureCount(): number,
-   *   workspace(): 'build'|'program'|'live', onGoBuild(),
+   *   workspace(): 'build'|'program'|'live',
    *   labelOf(fx): a fixture's name (for the projector switcher)
    */
   constructor(root, deps) {
@@ -34,9 +35,9 @@ export class ViewportOverlay {
     const tools = TOOLS.map((t) => `<button type="button" data-tool="${t.id}" title="${t.label} (${t.key})" aria-label="${t.label}">${icon(t.icon)}</button>`).join('');
     root.innerHTML = `
       <div class="vo-tl float">
-        <div class="seg icons" role="group" aria-label="Tools">${tools}</div>
-        <span class="vo-sep"></span>
-        <button type="button" class="btn ghost icon sm" data-act="cam" title="Reset the camera" aria-label="Reset the camera">${icon('home', 'sm')}</button>
+        <div class="seg vo-views" role="group" aria-label="Where you look from">${VIEWS.map((v) => `<button type="button" data-view="${v.id}" title="${v.hint}">${icon(v.icon, 'sm')}<span>${v.label}</span></button>`).join('')}</div>
+        <span class="vo-sep" data-ws-only="build"></span>
+        <div class="seg icons" role="group" aria-label="Tools" data-ws-only="build">${tools}</div>
       </div>
       <div class="vo-tr float">
         <label class="atmo" title="Haze — beams only show where light scatters in haze">${icon('haze')}<input type="range" min="0" max="1" step="0.01" data-atmo="haze" aria-label="Haze" /></label>
@@ -67,10 +68,9 @@ export class ViewportOverlay {
     root.addEventListener('click', (e) => {
       const t = e.target.closest('[data-tool]');
       if (t) { this.deps.onTool(t.dataset.tool); return; }
-      const act = e.target.closest('[data-act]')?.dataset.act;
-      if (act === 'cam') this.deps.onCameraReset();
-      if (act === 'go-build') this.deps.onGoBuild?.();
-      if (e.target.closest('[data-atmo="house"]')) { this.atmo.setHouse(!this.atmo.house); this.deps.onAtmosphereCommit(); }
+      const v = e.target.closest('[data-view]');
+      if (v) { this.deps.views.pick(v.dataset.view); return; }
+      if (e.target.closest('[data-atmo="house"]')) { this.atmo.setHouse(!this.atmo.house); this.deps.onAtmosphereCommit('house'); }
     });
     root.addEventListener('input', (e) => {
       const k = e.target.dataset.atmo;
@@ -86,6 +86,9 @@ export class ViewportOverlay {
     spark.addEventListener('pointercancel', () => fire(false));
     spark.addEventListener('lostpointercapture', () => fire(false));
 
+    const syncView = () => { for (const b of root.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', String(b.dataset.view === deps.views.current)); };
+    deps.views.onChange(syncView);
+    syncView();
     this.atmo.onChange(() => this.syncAtmosphere());
     this.syncAtmosphere();
     this.setTool('select');
@@ -97,7 +100,7 @@ export class ViewportOverlay {
   }
 
   syncAtmosphere() {
-    const set = (k, v) => { const el = this.$(`[data-atmo="${k}"]`); if (document.activeElement !== el) el.value = v; };
+    const set = (k, v) => { const el = this.$(`[data-atmo="${k}"]`); if (+el.value !== v) el.value = v; };
     set('haze', this.atmo.haze);
     set('brightness', this.atmo.brightness);
     this.$('[data-atmo="house"]').setAttribute('aria-pressed', String(this.atmo.house));
@@ -120,10 +123,11 @@ export class ViewportOverlay {
     const projs = engine.projectors();
     const sig = projs.map((p) => this.deps.labelOf(p)).join('');
     const sel = this.$('[data-role="laser-proj"]');
-    if (sig !== this._projSig) {
+    if (sig !== this._projSig || projs.some((p, i) => p !== this._projs[i])) { // (undo may have made them anew)
+      const was = this._projs?.indexOf(this.laserPick) ?? -1;
       this._projSig = sig;
       this._projs = projs;
-      if (this.laserPick !== 'all' && !projs.includes(this.laserPick)) this.laserPick = 'all';
+      if (this.laserPick !== 'all' && !projs.includes(this.laserPick)) this.laserPick = projs[was] || 'all';
       sel.innerHTML = projs.length
         ? `<option value="all">${projs.length > 1 ? 'All projectors' : esc(this.deps.labelOf(projs[0]))}</option>${projs.length > 1 ? projs.map((p, i) => `<option value="${i}">${esc(this.deps.labelOf(p))}</option>`).join('') : ''}`
         : '<option value="all">Default projector</option>';
@@ -154,16 +158,14 @@ export class ViewportOverlay {
     const spark = this.$('[data-act="spark"]');
     const has = this.deps.hasSparks();
     if (spark.hidden === has) spark.hidden = !has;
-    // Empty venue: say what to do next, for the workspace you're in.
-    const empty = this.$('[data-role="empty"]');
-    const ws = this.deps.workspace?.() ?? 'build';
-    const want = this.deps.fixtureCount() === 0 ? ws : '';
-    if (want !== this._emptyFor) {
-      this._emptyFor = want;
-      empty.hidden = !want;
-      empty.innerHTML = want === 'build'
-        ? '<b>Your venue is empty</b>Drag a fixture from the library on the left into the room — or double-click one to add it.'
-        : '<b>No fixtures yet</b>Laser cues still draw in the room. To add moving heads, lasers or sparks, set them up in Build.<br><button type="button" class="btn sm" data-act="go-build">Go to Build</button>';
+    // An empty venue: say what to do. Only in Build — elsewhere it would sit in
+    // front of the show, and laser cues play without any fixtures.
+    const want = this.deps.fixtureCount() === 0 && (this.deps.workspace?.() ?? 'build') === 'build';
+    if (want !== this._empty) {
+      this._empty = want;
+      const box = this.$('[data-role="empty"]');
+      box.hidden = !want;
+      box.innerHTML = '<b>Your venue is empty</b>Drag a laser from the library on the left into the room, or double-click it to add a pair.';
     }
   }
 }

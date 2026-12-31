@@ -31,6 +31,16 @@ export class UniverseHub {
     this.setChannel(universe, address + 1, value & 0xff);
   }
 
+  /** Zero every channel no fixture is patched to: nothing would ever do it. entries: the patch. */
+  clearUnowned(entries) {
+    for (const [id, data] of this.universes) {
+      const mine = entries.filter((e) => e.universe === id);
+      const owned = new Uint8Array(512);
+      for (const e of mine) owned.fill(1, e.startAddress - 1, e.startAddress - 1 + e.channelCount);
+      for (let i = 0; i < 512; i++) if (!owned[i]) data[i] = 0;
+    }
+  }
+
   getChannel(universe, address) {
     if (address < 1 || address > 512) return 0;
     return this.getUniverse(universe)[address - 1];

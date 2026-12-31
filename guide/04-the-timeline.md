@@ -1,125 +1,118 @@
 # The timeline (Program)
 
-The **Program** workspace (Ctrl+2) is where you write the show. The timeline
-along the bottom works like a music editor: the song runs left to right, and
-your cues sit on named tracks underneath it.
+The **Program** workspace (Ctrl+2) is where the show is made. The song runs
+from left to right along the bottom, and your **clips** lie on tracks under it.
+Whatever is under the playhead is what you see.
 
 ![The timeline](img/timeline.png)
 
-## The parts of the timeline
+## The parts
 
-- **Ruler**: bars and beats, your section markers and the playhead. Click it
-  to move the playhead.
-- **Song**: the waveform of the loaded song. Click it to move the playhead.
-- **Tracks**: one row each, holding cue clips. The header shows the track's
-  name, **M** (mute) and **S** (solo).
-- The buttons above the timeline are **Load song**, **Marker**, **Laser track**,
-  **Fixture track**, **Auto show** and the zoom controls (**−**, **+**, **Fit**).
+- **Ruler**: bars, your markers and the playhead. Click it to go there.
+- **Song**: the waveform. The slider next to the song's name is the volume.
+- **Tracks**: one row each. The coloured blocks are clips.
+- The buttons above: **Load song**, **Auto show**, **Marker**, **Loop** and the
+  zoom (**−**, **+**, **Fit**).
+
+## Clips
+
+A clip is one laser pattern, or one look for the lights, from its start to its
+end.
+
+- **Add**: drag a pattern or a look from the library onto a track. Drop it
+  below the tracks for a new track. Or double-click it in the library to add it
+  at the playhead.
+- **Swap the pattern**: drop another pattern on a laser clip. The rest stays
+  as it was.
+- **Move**: drag it, also to another track. It snaps to the beat; hold
+  **Shift** to place it anywhere.
+- **Change its length**: drag either end.
+- **Fade**: point at the clip and drag the handle in its upper corner inwards.
+- **Copy**: hold **Alt** while you drag, or press **Ctrl+D** for a copy right
+  behind it.
+- **Cut in two**: put the playhead there and press **S**. It cuts the selected
+  clips, or with nothing selected every clip under the playhead.
+- **Delete**: press **Del**.
+
+**Right-click** a clip, a track, the ruler or an empty spot for everything you
+can do there.
+
+### Several at once
+
+Drag a box around clips, or hold **Ctrl** (or **Shift**) and click them one by one.
+**Ctrl+A** takes all of them. Then move, copy, cut, paste or delete them
+together, or change them together in the inspector: a colour you pick goes to
+every selected laser clip.
+
+**Ctrl+C** copies, **Ctrl+V** pastes at the playhead, also in another show. The
+clips go to a track for the same lasers or lights; if there isn't one, or it has
+no room, they get a new one.
+
+### A clip with stripes
+
+A striped clip can't be seen: another laser clip plays over it on the same
+projectors. Move one of them, or change the order of the tracks.
+
+## Playing
+
+- **Space** plays and pauses. **Home** goes to the start.
+- **← / →** move the playhead a beat, with **Shift** a bar.
+- **L** plays one part over and over: the selected clips, or the section you're
+  in. Handy while you work on something. Press **L** again to stop. In Live
+  nothing loops.
+- While it plays you can scroll away and look around; the view stays where you
+  put it until you jump or press play again.
 
 ## The song
 
-Click **Load song** (mp3, wav, ogg or m4a). The app:
+**Load song** takes mp3, wav, ogg, m4a and flac. The app listens to it and
+finds the tempo and the first beat of the bar, so the bar lines sit on the
+music.
 
-- draws the waveform
-- listens for the tempo (BPM) and the first downbeat, so the bar lines and
-  snapping follow the music and bar 1 starts where the music does
-- makes the show as long as the song
+If the count is off:
 
-Listening takes a second or two; a message says so, then tells you the
-tempo it found.
+- **Twice too fast or too slow** (82 instead of 164, say): in Pro, press
+  **÷2** or **×2** next to the BPM in the top bar, or type the right number.
+- **Bar 1 is on the wrong beat**: in Pro, click an empty spot on the timeline
+  and set **Bar 1 starts at** on the right.
 
-If the tempo is wrong:
-
-- **Twice too fast or too slow** (the most common miss, such as 82 against
-  164): press **÷2** or **×2** next to the BPM in the top bar. When the
-  song could be counted either way, the "Loaded" message points at the
-  button.
-- **Anything else**: type the right tempo in the BPM box. Decimals are
-  kept (127.95).
-- **The bar lines sit between the beats, or bar 1 is on the wrong beat**:
-  in Pro, the show inspector (click empty timeline space) has **Bar 1
-  starts at**, in seconds.
-
-A tempo you set by hand is saved with the show and kept when you load the
-same song again.
-
-Without a song, the timeline is a 30-second window that grows as you add
-cues.
+A tempo you set by hand is kept with the show.
 
 ## Tracks
 
-There are two kinds of track:
-
-- **Laser tracks** hold laser cues. Each one plays on **all** your laser
-  projectors, or only the ones you tick.
-- **Fixture tracks** hold looks and effects. Each one drives a **fixture
-  group**: Movers, LED PARs, Bars, Lasers, Cold sparks, All fixtures, or
-  Selection (whatever is selected in the 3D view).
-
-Click a track's header to edit it in the inspector. **Double-click its name to
-rename it.**
+There are two kinds: **laser tracks** for laser clips and **lights tracks** for
+looks. Click a track's name to edit it, double-click it to rename it.
 
 | Setting | What it does |
 | --- | --- |
-| Name | Shown in the header |
-| Projectors / Fixtures | What the track plays on. If a laser track plays on no projector, the inspector warns you |
-| Mute | Silences the track |
-| Solo | Plays only the soloed tracks |
-| Move up / Move down | Changes which track wins (see below) |
-| Delete track | Removes the track and its cues |
+| **Projectors** (laser tracks) | Which lasers it plays on: all of them, or the ones you tick |
+| **Fixtures** (lights tracks) | Which lights it drives: Movers, LED PARs, Bars, Cold sparks, All fixtures… |
+| **Mute** (M) | Don't play it |
+| **Solo** (S, Pro) | Play only the tracks marked S |
+| **Move up / Move down** | Which one wins (see below) |
 
 ### Which track wins
 
-When cues overlap in time:
+- **Laser clips**: each projector draws one clip at a time. Where clips
+  overlap, the higher track wins.
+- **Looks**: the higher track wins colour and movement. For brightness, the
+  brightest wins.
 
-- **Laser tracks**: the higher track wins.
-- **Fixture tracks**: the higher track wins colour and position. For
-  brightness, the brightest value wins (HTP, as on a lighting desk).
-
-## Cues
-
-- **Add a cue**: drag a pattern, look or effect from the library onto a
-  track. Drop it below the tracks to start a new track. You can also
-  double-click a library item (or select it and press Enter) to add it at the
-  playhead.
-- **Move a cue**: drag it. It snaps to the beat; hold **Shift** to place it
-  freely.
-- **Resize a cue**: drag its right edge.
-- **Edit a cue**: click it and use the inspector.
-- **Delete a cue**: select it and press **Del**, or use **Delete cue** in the
-  inspector.
-
-A laser pattern dropped on a fixture track (or a look on a laser track)
-starts a new track of the right kind instead.
+So put the show for all lasers on a lower track, and a part for only the left
+one on a track above it.
 
 ## Markers
 
-Markers name the parts of the song, such as Intro, Verse, Build and Drop.
-They become the pads in [Live](08-live.md).
+Markers name the parts of the song: Intro, Build, Drop. They become the pads in
+[Live](08-live.md), and **L** loops from one to the next.
 
-- **Add**: press **M** at the playhead, click **Marker**, or double-click the
-  ruler.
-- **Move**: drag it along the ruler. It snaps to the beat; hold **Shift** to
-  place it freely.
-- **Edit**: click it to name it in the inspector, see which bar it's on (and
-  its exact time, in Pro), jump to it or delete it.
+- **Add**: press **M**, or double-click the ruler.
+- **Move**: drag it.
+- **Rename** or **delete**: click it and use the inspector.
+
+An [Auto show](07-auto.md) adds them for you.
 
 ## Zoom and scroll
 
-- **Ctrl + wheel** zooms, as do the **−** and **+** buttons.
-- **Fit** shows the whole show.
-- **Shift + wheel** or the scrollbar scrolls. While playing, the view
-  follows the playhead.
-
-## Keyframe curves
-
-Laser tracks can open (the arrow at the left of the header) to show a curve
-lane for each animated Key Effect. See
-[Laser cues → Shaping curves](05-laser-cues.md#shaping-curves-on-the-timeline).
-
-## The show inspector
-
-Click empty space on the timeline to see the show:
-
-- the song, its length and tempo, and **Load / Replace song**
-- how many tracks, laser cues, looks and markers you have
+**Ctrl + wheel** zooms and **Shift + wheel** scrolls. **Fit** shows the whole
+song.

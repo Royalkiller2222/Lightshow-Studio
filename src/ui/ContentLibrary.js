@@ -5,12 +5,12 @@
 // at the playhead. An effect dropped onto a look replaces that layer. The
 // search box filters every list.
 
-import { allPatterns, PATTERN_GROUPS, drawPatternThumb, onPatternsChanged } from '../laser/patterns.js';
+import { allPatterns, PATTERN_GROUPS, drawPatternThumb, onPatternsChanged, patternByKey, hasFlow } from '../laser/patterns.js';
 import { EFFECTS } from '../show/effects.js';
 import { LOOKS, SLOTS, slotOf } from '../show/looks.js';
 import { icon } from './icons.js';
 import { esc, prefs } from './dom.js';
-import { DND_TYPE } from '../timeline/TimelinePanel.js';
+import { startDrag, endDrag } from '../timeline/dnd.js';
 import { effectShortName } from '../timeline/CueInspector.js';
 
 const GROUPS = [
@@ -72,7 +72,7 @@ export class ContentLibrary {
           ${groups}
         </div>
         <div class="lib-empty" data-role="none" hidden>Nothing matches that search.</div>
-        <div class="tip">${icon('help', 'sm')}<div>Drag onto the timeline, or double-click to add at the playhead. Drop a single effect onto a look to swap that layer.</div></div>
+        <div class="tip">${icon('help', 'sm')}<div>Drag onto the timeline, or double-click to add at the playhead. Drop a pattern on a clip to change what it draws.</div></div>
       </div>`;
 
     this._renderPatterns();
@@ -103,9 +103,11 @@ export class ContentLibrary {
     root.addEventListener('dragstart', (e) => {
       const it = e.target.closest('[data-kind]');
       if (!it) return;
-      e.dataTransfer.setData(DND_TYPE, JSON.stringify({ kind: it.dataset.kind, key: it.dataset.key }));
-      e.dataTransfer.effectAllowed = 'copy';
+      startDrag(e, { kind: it.dataset.kind, key: it.dataset.key });
     });
+    root.addEventListener('dragend', endDrag);
+    root.addEventListener('pointerover', (e) => this._play(e.target.closest('.pat')));
+    root.addEventListener('pointerleave', () => this._play(null));
     root.querySelector('.lib-search').addEventListener('input', (e) => this._filter(e.target.value));
   }
 
@@ -131,6 +133,23 @@ export class ContentLibrary {
     }).join('');
     for (const c of box.querySelectorAll('canvas[data-thumb]')) drawPatternThumb(c, pats.find((p) => p.key === c.dataset.thumb));
     if (this.query) this._filter(this.query);
+  }
+
+  /** The pattern under the mouse moves, so you see what it does before you use it. */
+  _play(card) {
+    if (card === this._playing) return;
+    const draw = (c, phase) => { const cv = c?.querySelector('canvas[data-thumb]'); if (cv) drawPatternThumb(cv, patternByKey(cv.dataset.thumb), { phase }); };
+    draw(this._playing, null); // the one before: back to its still
+    this._playing = card;
+    const pat = card && patternByKey(card.dataset.key);
+    if (!hasFlow(pat)) return;
+    const t0 = performance.now();
+    const tick = () => {
+      if (this._playing !== card || !card.isConnected) return;
+      draw(card, ((performance.now() - t0) / 1000) * 0.5 * (pat.rate ?? 1));
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
   }
 
   _filter(q) {

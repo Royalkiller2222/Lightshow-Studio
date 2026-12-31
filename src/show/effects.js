@@ -9,7 +9,7 @@
 // effect lists the `controls` it actually uses so the inspector shows only
 // those.
 
-import { wave, fanPhase } from './waveforms.js';
+import { wave, fanPhase, SHAPES, FANS } from './waveforms.js';
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
@@ -96,7 +96,8 @@ export const EFFECTS = [
       c.out.rgb(a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w, a[2] + (b[2] - a[2]) * w);
     },
   },
-  // Position
+  // Position. A head turns 540° altogether and points straight at the audience
+  // at pan 0.5; a size of 1 is ±270°, so 0.2 (±54°) already sweeps the whole room.
   {
     key: 'p-static', label: 'Position · Static', attr: 'position',
     controls: ['pan', 'tilt'], defaults: { pan: 0.5, tilt: 0.6 },
@@ -105,7 +106,7 @@ export const EFFECTS = [
   {
     key: 'p-circle', label: 'Position · Circle', attr: 'position',
     controls: ['sync', 'division', 'rate', 'size', 'spread', 'fan', 'dir'],
-    defaults: { size: 0.7, division: 4, spread: 1 },
+    defaults: { size: 0.15, division: 4, spread: 1 },
     apply(_f, c) {
       const ph = phaseOf(c) * Math.PI * 2;
       c.out.panTilt(0.5 + c.p.size * 0.5 * Math.cos(ph), 0.55 + c.p.size * 0.35 * Math.sin(ph));
@@ -114,7 +115,7 @@ export const EFFECTS = [
   {
     key: 'p-wave', label: 'Position · Wave', attr: 'position',
     controls: ['shape', 'sync', 'division', 'rate', 'size', 'spread', 'fan', 'dir', 'tilt'],
-    defaults: { shape: 'sine', size: 0.6, division: 4 },
+    defaults: { shape: 'sine', size: 0.2, division: 8 },
     apply(_f, c) {
       const bi = (wave(c.p.shape, phaseOf(c), c.p.duty) - 0.5) * 2;
       c.out.panTilt(0.5 + c.p.size * 0.5 * bi, c.p.tilt);
@@ -144,5 +145,22 @@ export function paramsFor(key) {
   const p = { ...defaultParams(), ...(eff ? eff.defaults : {}) };
   p.color = [...p.color];
   p.color2 = [...p.color2];
+  return p;
+}
+
+// what each value may be: a range, or one of a list (a colour and yes / no speak for themselves)
+const LIMITS = { rate: [0, 50], division: [0.01, 256], size: [0, 2], base: [0, 1], phase: [-1000, 1000], spread: [-16, 16], dir: [-1, 1], duty: [0, 1], pan: [0, 1], tilt: [0, 1] };
+const CHOICES = { shape: SHAPES.map((s) => s.key), fan: FANS.map((f) => f.key), band: ['bass', 'mid', 'high'] };
+
+/** An effect's params with `given` laid over them, as far as those make sense: a show file can hold anything. */
+export function cleanParams(key, given) {
+  const p = paramsFor(key);
+  for (const k in p) {
+    const v = given?.[k], or = p[k];
+    if (Array.isArray(or)) p[k] = Array.isArray(v) && v.length === 3 && v.every(Number.isFinite) ? v.map(clamp01) : or;
+    else if (typeof or === 'boolean') p[k] = typeof v === 'boolean' ? v : or;
+    else if (CHOICES[k]) p[k] = CHOICES[k].includes(v) ? v : or;
+    else p[k] = Number.isFinite(v) ? Math.min(LIMITS[k][1], Math.max(LIMITS[k][0], v)) : or;
+  }
   return p;
 }

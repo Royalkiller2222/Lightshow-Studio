@@ -8,6 +8,8 @@ import * as THREE from 'three';
 
 /** Global haze density, shared by every beam material. */
 export const hazeUniform = { value: 0.6 };
+/** The room (width, depth, height), shared by every beam and laser material. */
+export const roomUniform = { value: new THREE.Vector3(14, 18, 6) };
 
 // The mesh is a cone *shell* (lateral surface only), so we can't read a
 // "distance from axis" per fragment - every surface point sits at the cone
@@ -19,8 +21,12 @@ const VERT = /* glsl */ `
   varying vec3 vViewNormal;
   varying vec3 vViewPos;
   varying float vAxial;
+  varying vec3 vWorld;
+  varying vec3 vAxis;
   void main() {
     vAxial = position.z;            // unit cone: 0 at apex, 1 at the far end
+    vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
+    vAxis = normalize(mat3(modelMatrix) * vec3(0.0, 0.0, 1.0));
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     vViewPos = mv.xyz;
     vViewNormal = normalMatrix * normal;
@@ -35,6 +41,9 @@ const FRAG = /* glsl */ `
   uniform float uAxialFalloff;
   uniform float uCameraFade;
   uniform float uHaze;
+  uniform vec3 uRoom;
+  varying vec3 vWorld;
+  varying vec3 vAxis;
   varying vec3 vViewNormal;
   varying vec3 vViewPos;
   varying float vAxial;
@@ -44,13 +53,19 @@ const FRAG = /* glsl */ `
     float axial    = pow(clamp(1.0 - z, 0.0, 1.0), uAxialFalloff); // dims along the throw
     float apexFade = smoothstep(0.0, 0.04, z);                     // no hot point at the lens
     float camFade  = clamp(-vViewPos.z / uCameraFade, 0.0, 1.0);   // fade when flying through
+    // the walls and the ceiling are too dark to see: a beam that hits one melts
+    // away in front of it instead of ending like a cut-off tube in mid-air
+    vec3 toWall = vec3(0.5 * uRoom.x - abs(vWorld.x), uRoom.z - vWorld.y, 0.5 * uRoom.y - abs(vWorld.z));
+    vec3 at = vAxis * vec3(sign(vWorld.x), 1.0, sign(vWorld.z)); // above 0: it flies at that wall, not along it
+    vec3 melt = mix(vec3(1.0), smoothstep(vec3(0.0), vec3(1.0, 0.3, 1.0), toWall), smoothstep(vec3(0.1), vec3(0.3), at));
+    float wallFade = min(melt.x, min(melt.y, melt.z));
 
     vec3 V = normalize(-vViewPos);
     vec3 N = normalize(vViewNormal);
     float fres = pow(1.0 - abs(dot(V, N)), uEdge); // bright toward the silhouette
     float body = 0.18 + 0.42 * fres;               // soft fill + glowing edge
 
-    float energy = uIntensity * body * axial * apexFade * camFade * clamp(uHaze, 0.0, 1.0);
+    float energy = uIntensity * body * axial * apexFade * camFade * wallFade * clamp(uHaze, 0.0, 1.0);
     vec3 col = uColor * energy;
 
     // Interleaved gradient noise dither against banding
@@ -76,6 +91,7 @@ export function createBeamMaterial() {
       uAxialFalloff: { value: 1.1 },
       uCameraFade: { value: 0.7 },
       uHaze: hazeUniform, // shared object: one slider moves every beam
+      uRoom: roomUniform,
     },
   });
 }

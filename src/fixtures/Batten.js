@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { Fixture } from './Fixture.js';
 import { BattenRGB } from './FixtureProfile.js';
 import { createBeamMaterial, createUnitConeGeometry } from '../viz/beam.js';
+import { poolLight } from '../viz/SpotPool.js';
 
 const bodyMaterial = new THREE.MeshStandardMaterial({
   color: 0x26262b, roughness: 0.6, metalness: 0.4,
@@ -49,15 +50,7 @@ export class Batten extends Fixture {
     this.beam.userData.ignorePick = true;
     this.emitter.add(this.beam);
 
-    this.spot = new THREE.SpotLight(0xffffff, 0, this.beamLength * 2.2, Math.PI / 5, 0.6, 1.0);
-    this.spot.castShadow = false;
-    this.emitter.add(this.spot);
-    this.spotTarget = new THREE.Object3D();
-    scene.add(this.spotTarget);
-    this.spot.target = this.spotTarget;
-
-    this._dir = new THREE.Vector3();
-    this._pos = new THREE.Vector3();
+    this.pool = poolLight({ distance: this.beamLength * 2.2, penumbra: 0.6 });
   }
 
   update() {
@@ -67,7 +60,7 @@ export class Batten extends Fixture {
 
     this.faceMaterial.color.setRGB(r * level, g * level, b * level);
     this.beam.visible = on;
-    this.spot.visible = on;
+    this.pool.on = on;
     if (!on) return;
 
     const endRadius = Math.tan(THREE.MathUtils.degToRad(this.beamAngle / 2)) * this.beamLength;
@@ -75,12 +68,11 @@ export class Batten extends Fixture {
     this.beamMaterial.uniforms.uColor.value.setRGB(r, g, b);
     this.beamMaterial.uniforms.uIntensity.value = level * 1.4;
 
-    this.spot.color.setRGB(r, g, b);
-    this.spot.intensity = level * 30;
-    this.spot.angle = THREE.MathUtils.degToRad(this.beamAngle / 2);
-    this.emitter.getWorldPosition(this._pos);
-    this.emitter.getWorldDirection(this._dir);
-    this.spotTarget.position.copy(this._pos).addScaledVector(this._dir, this.beamLength);
+    this.pool.color.setRGB(r, g, b);
+    this.pool.intensity = level * 30;
+    this.pool.angle = THREE.MathUtils.degToRad(this.beamAngle / 2);
+    this.emitter.getWorldPosition(this.pool.pos);
+    this.emitter.getWorldDirection(this.pool.dir);
   }
 
   getPosition(target) {
@@ -101,6 +93,5 @@ export class Batten extends Fixture {
       if (o.material && o.material !== bodyMaterial) o.material.dispose();
     });
     this.scene.remove(this.root);
-    this.scene.remove(this.spotTarget);
   }
 }

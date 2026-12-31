@@ -1,64 +1,70 @@
 # Keyboard shortcuts
 
-Press **?** in the app for a short list. Press **Ctrl+K** to search every
-command; it shows each command's shortcut too.
+**?** in the app shows a short list, and the search box (**Ctrl+K**) shows each
+command's shortcut.
 
 ## Anywhere
 
 | Keys | Does |
 | --- | --- |
 | Space | Play / pause |
-| Ctrl+K | Search every command |
-| F1 | Open this user guide |
-| ? | Shortcuts and help |
-| Ctrl+Z | Undo |
-| Ctrl+Y (or Ctrl+Shift+Z) | Redo |
-| Ctrl+S | Save the show |
-| Ctrl+O | Open a show |
-| Ctrl+, | Settings: theme, start-up, updates |
-| Ctrl+1 / Ctrl+2 / Ctrl+3 | Build / Program / Live workspace |
+| F | The show over the whole screen (F or Esc goes back) |
 | B | Blackout on / off |
-| Del | Delete the selected fixture, cue or keyframe |
+| Ctrl+K | Search every command |
+| Ctrl+Z | Undo |
+| Ctrl+Y or Ctrl+Shift+Z | Redo |
+| Ctrl+S | Save the show |
+| Ctrl+Shift+S | Save it under another name |
+| Ctrl+O | Open a show |
+| Ctrl+1 / 2 / 3 | Build / Program / Live |
+| Ctrl+, | Settings |
+| Del | Delete what is selected |
 | Esc | Deselect |
+| F1 | This user guide |
+| ? | Shortcuts and help |
 
-## 3D view
+## Program (the timeline)
 
-| Keys / mouse | Does |
+| Keys | Does |
 | --- | --- |
-| V | Select tool |
-| X | Move tool |
-| C | Rotate tool |
-| Left-drag | Orbit the camera |
-| Right-drag | Pan |
-| Scroll | Zoom |
-
-## Program (timeline)
-
-| Keys / mouse | Does |
-| --- | --- |
+| ← / → | The playhead a beat back / on |
+| Shift + ← / → | A bar back / on |
+| Home / End | To the start / the end |
+| L | Loop the selected clips, or this section |
 | M | Add a marker at the playhead |
-| Ctrl + wheel | Zoom the timeline |
-| Shift + wheel | Scroll the timeline |
-| Shift while dragging | Move a cue, marker or keyframe without snapping |
-| Double-click the ruler | Add a marker there |
-| Double-click a track name | Rename the track |
-| Double-click a keyframe | Delete it |
-| Double-click a library item, or Enter | Add it at the playhead |
+| S | Cut the selected clips at the playhead |
+| Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste at the playhead |
+| Ctrl+D | A copy right behind |
+| Ctrl+A | Select every clip |
+| Alt + ← / → | Move the selected clips by a beat (with Shift: a bar) |
+
+| Mouse | Does |
+| --- | --- |
+| Shift while dragging | No snapping to the beat |
+| Alt while dragging | Copy instead of move |
+| Ctrl + click | Add a clip to the selection, or take it out |
+| Drag over an empty spot | Select what's in the box |
+| Right-click | Everything you can do there |
+| Ctrl + wheel | Zoom |
+| Shift + wheel | Scroll |
+| Double-click the ruler | Add a marker |
+| Double-click a track's name | Rename it |
+| Double-click a pattern in the library | Add it at the playhead |
+
+## Build and the 3D view
+
+| Keys / mouse | Does |
+| --- | --- |
+| V / X / C | Select / move / rotate |
+| Left-drag | Orbit |
+| Right-drag | Move sideways |
+| Scroll | Zoom |
 
 ## Live
 
 | Keys | Does |
 | --- | --- |
-| 1 – 9 | Jump to section pad 1–9 |
+| 1 – 9 | Jump to that section |
 | ← / → | Previous / next section |
 | A | Auto on / off |
-| F | Fullscreen |
-| Double-click a master fader | Reset it |
-
-## Search box (Ctrl+K)
-
-| Keys | Does |
-| --- | --- |
-| ↑ / ↓ | Choose a command |
-| Enter | Run it |
-| Esc | Close |
+| Double-click a slider | Put it back |

@@ -1,27 +1,27 @@
-// DMX laser projector. 6-channel layout: Dimmer, Red, Green, Blue, Speed,
-// Spread. Emits a cone/fan of thin bright lines that sweep (rotate) over time;
-// Speed sets the rotation rate, Spread the cone half-angle. We visualise DMX
-// lasers as line beams + bloom (ILDA control is out of scope). Truss-mounted,
-// points down over the floor.
+// Laser projector: a *vector projector* for laser cues, and a simple DMX laser.
 //
-// It is also a *vector projector* for laser cues: `this.laser` (a LaserRig
-// mounted on the fixture, aimed forward and slightly down) draws whatever the
-// laser tracks that target it play, after this projector's output settings
-// (`this.laserOut`: size, position, flip, brightness limit). That part is
-// visual-only, like all laser cues today.
+// Laser cues: `this.laser` (a LaserRig mounted on the fixture, aimed forward
+// and slightly down) draws whatever the laser tracks that target it play, after
+// this projector's output settings (`this.laserOut`: size, position, flip,
+// brightness limit). That part is visual-only, like all laser cues today.
+//
+// DMX (a look on the "Lasers" group, or a console): 6 channels — Dimmer, Red,
+// Green, Blue, Speed, Spread — drive a ring of beams pointing down over the
+// floor. Speed sets how fast it turns, Spread how wide it opens.
 
 import * as THREE from 'three';
 import { Fixture } from './Fixture.js';
 import { LaserRGB } from './FixtureProfile.js';
 import { LaserRig } from '../laser/LaserRig.js';
 import { defaultOutput } from '../laser/palettes.js';
+import { SPAN, THROW } from '../laser/frame.js';
 
 const bodyMaterial = new THREE.MeshStandardMaterial({
   color: 0x1b1b20, roughness: 0.5, metalness: 0.5,
 });
 
-const LINES = 26;
-const LENGTH = 11;
+const BEAMS = 18;
+const RING = { strokes: Array.from({ length: BEAMS }, (_, i) => { const a = (i / BEAMS) * Math.PI * 2; return [[Math.cos(a), Math.sin(a)]]; }) };
 const MIN_HALF = THREE.MathUtils.degToRad(5);
 const MAX_HALF = THREE.MathUtils.degToRad(40);
 
@@ -30,7 +30,6 @@ export class LaserProjector extends Fixture {
     super(hub, opts.universe ?? 1, opts.startAddress ?? 1, opts.profile ?? LaserRGB);
     this.scene = scene;
     this._sweep = 0;
-    this._half = -1; // forces a geometry build on first update
 
     this.root = new THREE.Group();
     this.root.position.copy(opts.position ?? new THREE.Vector3());
@@ -47,48 +46,14 @@ export class LaserProjector extends Fixture {
     lens.position.y = -0.08;
     this.root.add(lens);
 
-    // Sweeping fan of lines. The emitter spins about Y independently of the
-    // fixture's mount yaw (which lives on `root`).
-    this.emitter = new THREE.Group();
-    this.emitter.position.y = -0.08;
-    this.root.add(this.emitter);
-
-    this._positions = new Float32Array(LINES * 2 * 3);
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(this._positions, 3));
-    this.lineMaterial = new THREE.LineBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    this.fan = new THREE.LineSegments(geo, this.lineMaterial);
-    this.fan.frustumCulled = false;
-    this.fan.userData.ignorePick = true;
-    this.fan.visible = false;
-    this.emitter.add(this.fan);
+    // The DMX laser: straight down, whatever way the fixture's cues are aimed.
+    this.ring = new LaserRig(this.root, { position: new THREE.Vector3(0, -0.08, 0), tilt: Math.PI / 2, body: false });
+    this._ringP = { size: 1, rotZ: 0, color: [1, 1, 1], brightness: 0 };
 
     // Vector projector head (laser cues). Mounted on root so it follows the
     // fixture's position and mount rotation; no housing of its own.
     this.laser = new LaserRig(this.root, { position: new THREE.Vector3(0, -0.02, 0.12), tilt: 0.32, body: false });
     this.laserOut = defaultOutput();
-  }
-
-  _rebuildFan(half) {
-    const p = this._positions;
-    const sinH = Math.sin(half);
-    const cosH = Math.cos(half);
-    for (let i = 0; i < LINES; i++) {
-      const a = (i / LINES) * Math.PI * 2;
-      const j = i * 6;
-      p[j] = 0; p[j + 1] = 0; p[j + 2] = 0; // origin
-      p[j + 3] = sinH * Math.cos(a) * LENGTH; // cone around -Y
-      p[j + 4] = -cosH * LENGTH;
-      p[j + 5] = sinH * Math.sin(a) * LENGTH;
-    }
-    this.fan.geometry.attributes.position.needsUpdate = true;
-    this._half = half;
   }
 
   update(dt) {
@@ -98,18 +63,16 @@ export class LaserProjector extends Fixture {
     const on = level > 0.003 && peak > 0.003;
 
     this.lensMaterial.color.setRGB(r * level, g * level, b * level);
-    this.fan.visible = on;
-    if (!on) return;
+    if (!on) { if (this.ring.active) this.ring.blank(); return; }
 
     const half = MIN_HALF + (MAX_HALF - MIN_HALF) * this.attr01('Spread');
-    if (Math.abs(half - this._half) > 1e-3) this._rebuildFan(half);
-
-    this._sweep += (0.2 + 2.6 * this.attr01('Speed')) * dt;
-    this.emitter.rotation.y = this._sweep;
-
-    // Normalise hue, drive brightness with the dimmer.
-    this.lineMaterial.color.setRGB(r / peak, g / peak, b / peak);
-    this.lineMaterial.opacity = Math.min(1, level * 0.95);
+    this._sweep = (this._sweep + (0.2 + 2.6 * this.attr01('Speed')) * dt) % (Math.PI * 2);
+    const p = this._ringP;
+    p.size = (Math.tan(half) * THROW) / SPAN;
+    p.rotZ = this._sweep;
+    p.color = [r / peak, g / peak, b / peak]; // the hue; the dimmer sets how bright
+    p.brightness = level;
+    this.ring.show(RING, p);
   }
 
   getPosition(target) {
@@ -125,6 +88,8 @@ export class LaserProjector extends Fixture {
   }
 
   dispose() {
+    this.laser.dispose(); // (they share materials with every other projector)
+    this.ring.dispose();
     this.root.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
       if (o.material && o.material !== bodyMaterial) o.material.dispose();

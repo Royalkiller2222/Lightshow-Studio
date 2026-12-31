@@ -1,9 +1,15 @@
 // Laser pattern library — BEYOND-style vector frames. Each pattern is a list of
-// "strokes" (polylines) in normalised galvo space (-1..1). The laser rig draws
-// the strokes as bright additive lines and the beams that form them.
+// "strokes" in normalised galvo space (-1..1). A stroke of several points is a
+// line the scanner draws, which hangs in the haze as a sheet of light; a stroke
+// of one point is a beam standing still, which hangs there as one solid ray.
+// (laser/frame.js turns strokes into what is actually drawn.)
 //
 // Three kinds of pattern share one shape (`{ key, label, group, ... }`):
-//   - built-in, static:  `strokes`
+//   - built-in:          `strokes`, and often `flow(u)`: the same picture on
+//                         the move — waves travel, tunnels rush past, fans open
+//                         and close. u counts cycles; the cue's Flow sets how
+//                         many a bar. A stroke may carry a weight (`w`, 0..1)
+//                         so lines can fade in and out at the edges
 //   - built-in, text:    `text: true` — strokes come from the cue's text
 //                         through a 14-segment vector font (textStrokes)
 //   - imported (ILDA):   `frames` (a list of stroke lists, played at `fps`),
@@ -24,20 +30,68 @@ function polygon(sides, r = 1, rot = 0) {
   return pts;
 }
 
-function wave(cycles, n, amp = 0.8, y0 = 0, phase = 0) {
-  const pts = [];
-  for (let i = 0; i <= n; i++) { const x = (i / n) * 2 - 1; pts.push([x, y0 + Math.sin(x * Math.PI * cycles + phase) * amp]); }
-  return pts;
+const TAU = Math.PI * 2;
+const frac = (x) => x - Math.floor(x);
+/** 0 → 1 → 0 across 0..1, flat in the middle: lines that scroll fade in and out with it. */
+const edgeFade = (q, e = 0.16) => { const f = Math.max(0, Math.min(1, Math.min(q, 1 - q) / e)); return f * f * (3 - 2 * f); };
+
+/** Points reused from frame to frame, so a moving pattern makes no garbage. */
+const reuse = (n) => Array.from({ length: n }, () => [0, 0]);
+const reuseStrokes = (count, n) => Array.from({ length: count }, () => reuse(n));
+
+/** n points evenly along a horizontal line. */
+const row = (n, half = 1, y = 0) => Array.from({ length: n }, (_, i) => [n === 1 ? 0 : -half + (2 * half * i) / (n - 1), y]);
+/** Points -> single beams. */
+const beams = (pts) => pts.map((p) => [p]);
+
+/** Travelling waves. lines: [{ cycles, amp, y, phase, dir }]; every line moves a wavelength per cycle. */
+function waves(lines, n = 96) {
+  const st = reuseStrokes(lines.length, n + 1);
+  return (u) => {
+    lines.forEach(({ cycles, amp, y = 0, phase = 0, dir = 1 }, k) => {
+      for (let i = 0; i <= n; i++) {
+        const x = (i / n) * 2 - 1;
+        st[k][i][0] = x;
+        st[k][i][1] = y + Math.sin(x * Math.PI * cycles + phase - dir * TAU * u) * amp;
+      }
+    });
+    return st;
+  };
 }
 
-function fan(count, half = 0.9) {
-  const strokes = [];
-  for (let i = 0; i < count; i++) {
-    const a = -half + (count === 1 ? half : (i / (count - 1)) * 2 * half);
-    strokes.push([[0, -1], [Math.sin(a), -1 + Math.cos(a) * 2]]);
-  }
-  return strokes;
+/** Rings that open from the middle and rush past, for each centre. */
+function rushing(centres, rings, n, radius) {
+  const st = reuseStrokes(centres.length * (rings + 1), n + 1);
+  return (u) => {
+    let s = 0;
+    for (const cx of centres) {
+      for (let k = 0; k <= rings; k++, s++) {
+        const q = (k + frac(u)) / (rings + 1);
+        const r = radius * q ** 1.25;
+        for (let i = 0; i <= n; i++) { const a = (i / n) * TAU; st[s][i][0] = cx + Math.cos(a) * r; st[s][i][1] = Math.sin(a) * r; }
+        st[s].w = edgeFade(q);
+      }
+    }
+    return st;
+  };
 }
+
+/** Parallel lines sliding sideways through the frame. vertical: up-and-down lines sliding left to right. */
+function sliding(count, half, reach, vertical) {
+  const st = reuseStrokes(count + 1, 2);
+  return (u) => {
+    for (let k = 0; k <= count; k++) {
+      const q = (k + frac(u)) / (count + 1), v = -reach + 2 * reach * q;
+      const [a, b] = st[k];
+      if (vertical) { a[0] = b[0] = v; a[1] = -half; b[1] = half; } else { a[0] = -half; b[0] = half; a[1] = b[1] = v; }
+      st[k].w = edgeFade(q);
+    }
+    return st;
+  };
+}
+
+/** The first frame of a moving pattern, as its own still copy. */
+const still = (flow, u = 0) => flow(u).map((s) => { const c = s.map((p) => [...p]); if (s.w != null) c.w = s.w; return c; });
 
 /** A parametric curve t in 0..1 -> [x, y]. */
 function curve(n, f) {
@@ -46,10 +100,70 @@ function curve(n, f) {
   return pts;
 }
 
-/** Many points along a line: each point is a beam, so the beams form a sheet. */
-function sheet(n, y, amp = 0, cycles = 0) {
-  return [curve(n, (t) => { const x = t * 2 - 1; return [x, y + Math.sin(x * Math.PI * cycles) * amp]; })];
-}
+// ---- moving patterns (see `flow` at the top)
+
+// fans: the beams open and close
+const FAN = 9;
+const fanFlow = (() => { const st = beams(row(FAN)); return (u) => { const h = 0.62 + 0.38 * Math.cos(TAU * u); st.forEach(([p], i) => { p[0] = -h + (2 * h * i) / (FAN - 1); }); return st; }; })();
+const splitFlow = (() => {
+  const st = beams(row(8));
+  return (u) => { const o = 0.18 + 0.3 * (0.5 + 0.5 * Math.cos(TAU * u)); st.forEach(([p], i) => { const side = i < 4 ? -1 : 1, k = i < 4 ? 3 - i : i - 4; p[0] = side * (o + k * 0.17); }); return st; };
+})();
+// a ring of beams that breathes in and out
+const RING = 12;
+const ringFlow = (() => { const st = beams(reuse(RING)); return (u) => { const r = 0.67 + 0.25 * Math.cos(TAU * u); st.forEach(([p], i) => { const a = (i / RING) * TAU; p[0] = Math.cos(a) * r; p[1] = Math.sin(a) * r; }); return st; }; })();
+// two crossed rows of beams, scissoring
+const xFlow = (() => {
+  const st = beams(reuse(10));
+  return (u) => { const a = Math.PI / 4 + 0.42 * Math.sin(TAU * u); st.forEach(([p], i) => { const d = i < 5 ? 1 : -1, r = [-1, -0.5, 0.02, 0.5, 1][i % 5]; p[0] = Math.cos(a) * r; p[1] = Math.sin(a) * r * d * 0.9; }); return st; };
+})();
+// two rows of beams sliding opposite ways
+const wallFlow = (() => {
+  const st = beams(reuse(14));
+  return (u) => { const o = 0.14 * Math.sin(TAU * u); st.forEach(([p], i) => { const top = i < 7; p[0] = -0.84 + (i % 7) * 0.28 + (top ? o : -o); p[1] = top ? 0.34 : -0.34; }); return st; };
+})();
+const twinFlow = (() => { const st = beams(reuse(2)); return (u) => { const x = 0.55 * Math.cos(TAU * u); st[0][0][0] = -x; st[1][0][0] = x; return st; }; })();
+// a flat sheet drifting up and down; a rippling one ("liquid sky")
+const sheetFlow = (() => { const st = reuseStrokes(1, 2); return (u) => { const y = 0.5 + 0.4 * Math.cos(TAU * u); st[0][0][0] = -1; st[0][1][0] = 1; st[0][0][1] = st[0][1][1] = y; return st; }; })();
+const skyFlow = (() => {
+  const n = 96, st = reuseStrokes(1, n + 1);
+  return (u) => { for (let i = 0; i <= n; i++) { const x = (i / n) * 2 - 1; st[0][i][0] = x; st[0][i][1] = 0.74 + 0.11 * Math.sin(x * Math.PI * 3 - TAU * u) + 0.05 * Math.sin(x * Math.PI * 5 + 2 * TAU * u); } return st; };
+})();
+// rays shooting outwards, every other one half a cycle later
+const RAYS = 16;
+const burstFlow = (() => {
+  const st = reuseStrokes(RAYS, 2);
+  return (u) => {
+    st.forEach((s, i) => {
+      const a = (i / RAYS) * TAU, q = frac(u + (i % 2) * 0.5), r0 = 0.08 + 0.72 * q, r1 = Math.min(1, r0 + 0.45);
+      s[0][0] = Math.cos(a) * r0; s[0][1] = Math.sin(a) * r0; s[1][0] = Math.cos(a) * r1; s[1][1] = Math.sin(a) * r1;
+      s.w = edgeFade(q, 0.2);
+    });
+    return st;
+  };
+})();
+// a zig-zag running sideways (its corners stay sharp, so the points move)
+const zigFlow = (() => {
+  const pts = reuse(12), st = [pts];
+  const tri = (x) => { const v = frac(x); return v < 0.5 ? 4 * v - 1 : 3 - 4 * v; }; // −1..1, corners at every half
+  return (u) => {
+    const at = (x) => 0.7 * tri(x * 2 + frac(u));
+    pts.length = 0;
+    pts.push([-1, at(-1)]);
+    const s = frac(u);
+    for (let j = Math.floor((-2 + s) * 2) + 1; j / 2 < 2 + s - 1e-6; j++) { const x = (j / 2 - s) / 2; if (x > -1 + 1e-6) pts.push([x, at(x)]); }
+    pts.push([1, at(1)]);
+    return st;
+  };
+})();
+// closed curves whose shape keeps turning over
+const drifting = (n, f) => { const st = reuseStrokes(1, n + 1); return (u) => { for (let i = 0; i <= n; i++) { const [x, y] = f((i / n) * TAU, TAU * u); st[0][i][0] = x; st[0][i][1] = y; } return st; }; };
+const spiralFlow = (() => { const n = 160, st = reuseStrokes(1, n + 1); return (u) => { for (let i = 0; i <= n; i++) { const r = i / n, a = r * TAU * 4 - TAU * u; st[0][i][0] = Math.cos(a) * r; st[0][i][1] = Math.sin(a) * r; } return st; }; })();
+const gridFlow = (() => { const h = sliding(3, 1, 0.9, false), v = sliding(3, 1, 0.9, true); return (u) => [...h(u), ...v(u)]; })();
+// a field of beams twinkling at random
+const DOTS = [];
+for (let y = -0.8; y <= 0.81; y += 0.4) for (let x = -0.8; x <= 0.81; x += 0.4) DOTS.push([x, y]);
+const dotFlow = (() => { const st = beams(DOTS.map((p) => [...p])); return (u) => { st.forEach((s, i) => { const v = 0.5 + 0.5 * Math.sin(TAU * (u + frac(Math.sin(i * 12.9898) * 43758.5453))); s.w = 0.06 + 0.94 * v * v; }); return st; }; })();
 
 // ------------------------------------------------------------------- text
 // 14-segment font: a cell 1 wide x 2 high. Segment letters:
@@ -111,22 +225,28 @@ export const PATTERN_GROUPS = [
 ];
 
 export const PATTERNS = [
-  // Beams & sheets — read best as aerial beams through haze
-  { key: 'beam-fan', group: 'beams', label: 'Beam fan', strokes: fan(9, 0.8) },
-  { key: 'split-fan', group: 'beams', label: 'Split fan', strokes: [...fan(9, 0.8).slice(0, 3), ...fan(9, 0.8).slice(6)] },
+  // Beams & sheets — made for the air: solid beams and planes of light through haze
+  { key: 'beam-fan', group: 'beams', label: 'Beam fan', rate: 0.5, strokes: still(fanFlow), flow: fanFlow },
+  { key: 'split-fan', group: 'beams', label: 'Split fan', rate: 0.5, strokes: still(splitFlow), flow: splitFlow },
+  { key: 'beam-ring', group: 'beams', label: 'Beam ring', rate: 0.5, strokes: still(ringFlow), flow: ringFlow },
+  { key: 'beam-x', group: 'beams', label: 'Crossed beams', rate: 0.5, strokes: still(xFlow), flow: xFlow },
+  { key: 'beam-wall', group: 'beams', label: 'Beam wall', rate: 0.5, strokes: still(wallFlow), flow: wallFlow },
+  { key: 'twin-beams', group: 'beams', label: 'Twin beams', rate: 0.5, strokes: still(twinFlow), flow: twinFlow },
+  { key: 'single-beam', group: 'beams', label: 'Single beam', strokes: [[[0, 0]]] },
+  { key: 'light-sheet', group: 'beams', label: 'Light sheet', rate: 0.25, strokes: still(sheetFlow), flow: sheetFlow },
+  { key: 'liquid-sky', group: 'beams', label: 'Liquid sky', rate: 0.5, strokes: still(skyFlow), flow: skyFlow },
+  { key: 'cross', group: 'beams', label: 'Crossed sheets', strokes: [[[-1, 0], [1, 0]], [[0, -1], [0, 1]]] },
+  { key: 'curtain', group: 'beams', label: 'Curtain', strokes: [-0.8, -0.4, 0, 0.4, 0.8].map((x) => [[x, -0.7], [x, 0.7]]), flow: sliding(5, 0.7, 1, true) },
   {
-    key: 'ray-burst', group: 'beams', label: 'Ray burst',
-    strokes: Array.from({ length: 16 }, (_, i) => { const a = (i / 16) * Math.PI * 2; return [[Math.cos(a) * 0.15, Math.sin(a) * 0.15], [Math.cos(a), Math.sin(a)]]; }),
+    key: 'ray-burst', group: 'beams', label: 'Ray burst', flow: burstFlow,
+    strokes: Array.from({ length: RAYS }, (_, i) => { const a = (i / RAYS) * TAU; return [[Math.cos(a) * 0.15, Math.sin(a) * 0.15], [Math.cos(a), Math.sin(a)]]; }),
   },
-  { key: 'cross', group: 'beams', label: 'Cross', strokes: [[[-1, 0], [1, 0]], [[0, -1], [0, 1]]] },
-  { key: 'light-sheet', group: 'beams', label: 'Light sheet', strokes: sheet(96, 0.9) },
-  { key: 'liquid-sky', group: 'beams', label: 'Liquid sky', strokes: sheet(128, 0.85, 0.12, 3) },
 
   // Shapes
   { key: 'cone', group: 'shapes', label: 'Cone (circle)', strokes: [circle(64)] },
-  { key: 'tunnel', group: 'shapes', label: 'Tunnel', strokes: [circle(48, 1), circle(48, 0.66), circle(48, 0.33)] },
+  { key: 'tunnel', group: 'shapes', label: 'Tunnel', strokes: [circle(64, 1), circle(48, 0.66), circle(48, 0.33)], flow: rushing([0], 3, 64, 1) },
   {
-    key: 'double-tunnel', group: 'shapes', label: 'Double tunnel',
+    key: 'double-tunnel', group: 'shapes', label: 'Double tunnel', flow: rushing([-0.5, 0.5], 2, 48, 0.5),
     strokes: [-0.5, 0.5].flatMap((cx) => [circle(40, 0.48, cx), circle(40, 0.3, cx), circle(40, 0.12, cx)]),
   },
   { key: 'square', group: 'shapes', label: 'Square', strokes: [polygon(4, 1, Math.PI / 4)] },
@@ -142,36 +262,31 @@ export const PATTERNS = [
   },
 
   // Waves & curves
-  { key: 'wave', group: 'waves', label: 'Wave', strokes: [wave(2, 96)] },
-  { key: 'double-wave', group: 'waves', label: 'Double wave', strokes: [wave(2, 96, 0.6), wave(2, 96, 0.6, 0, Math.PI)] },
-  { key: 'wave-stack', group: 'waves', label: 'Wave stack', strokes: [wave(3, 96, 0.18, 0.6), wave(3, 96, 0.18, 0), wave(3, 96, 0.18, -0.6)] },
-  { key: 'zigzag', group: 'waves', label: 'Zig-zag', strokes: [Array.from({ length: 9 }, (_, i) => [i / 4 - 1, i % 2 ? 0.7 : -0.7])] },
-  { key: 'figure-8', group: 'waves', label: 'Figure eight', strokes: [curve(96, (t) => { const a = t * Math.PI * 2; return [Math.sin(a), Math.sin(a) * Math.cos(a) * 1.4]; })] },
-  { key: 'lissajous', group: 'waves', label: 'Lissajous', strokes: [curve(160, (t) => { const a = t * Math.PI * 2; return [Math.sin(3 * a + Math.PI / 2), Math.sin(2 * a)]; })] },
-  { key: 'spiral', group: 'waves', label: 'Spiral', strokes: [(() => { const p = []; for (let i = 0; i <= 160; i++) { const t = i / 160; const a = t * Math.PI * 8; const r = t; p.push([Math.cos(a) * r, Math.sin(a) * r]); } return p; })()] },
+  { key: 'wave', group: 'waves', label: 'Wave', flow: waves([{ cycles: 2, amp: 0.8 }]) },
+  { key: 'double-wave', group: 'waves', label: 'Double wave', flow: waves([{ cycles: 2, amp: 0.6 }, { cycles: 2, amp: 0.6, phase: Math.PI, dir: -1 }]) },
+  { key: 'wave-stack', group: 'waves', label: 'Wave stack', flow: waves([{ cycles: 3, amp: 0.18, y: 0.6 }, { cycles: 3, amp: 0.18, dir: -1 }, { cycles: 3, amp: 0.18, y: -0.6 }]) },
+  { key: 'zigzag', group: 'waves', label: 'Zig-zag', flow: zigFlow },
+  { key: 'figure-8', group: 'waves', label: 'Figure eight', rate: 0.25, flow: drifting(96, (x, u) => [Math.sin(x), 0.7 * Math.sin(2 * x + u)]) },
+  { key: 'lissajous', group: 'waves', label: 'Lissajous', rate: 0.25, flow: drifting(160, (x, u) => [Math.sin(3 * x + Math.PI / 2 + u), Math.sin(2 * x)]) },
+  { key: 'spiral', group: 'waves', label: 'Spiral', flow: spiralFlow },
 
   // Graphics & text
   {
-    key: 'grid', group: 'graphics', label: 'Grid',
+    key: 'grid', group: 'graphics', label: 'Grid', rate: 0.5, flow: gridFlow,
     strokes: [
       [[-1, -0.6], [1, -0.6]], [[-1, 0], [1, 0]], [[-1, 0.6], [1, 0.6]],
       [[-0.6, -1], [-0.6, 1]], [[0, -1], [0, 1]], [[0.6, -1], [0.6, 1]],
     ],
   },
   {
-    key: 'lines', group: 'graphics', label: 'Scan lines',
+    key: 'lines', group: 'graphics', label: 'Scan lines', flow: sliding(3, 1, 0.8, false),
     strokes: [[[-1, -0.5], [1, -0.5]], [[-1, 0], [1, 0]], [[-1, 0.5], [1, 0.5]]],
   },
-  {
-    key: 'dots', group: 'graphics', label: 'Dot field',
-    strokes: (() => {
-      const s = [];
-      for (let y = -0.8; y <= 0.8; y += 0.4) for (let x = -0.8; x <= 0.8; x += 0.4) s.push([[x, y], [x + 0.02, y]]);
-      return s;
-    })(),
-  },
+  { key: 'dots', group: 'graphics', label: 'Dot field', rate: 0.5, strokes: beams(DOTS), flow: dotFlow },
   { key: 'text', group: 'graphics', label: 'Text', text: true },
 ];
+
+for (const p of PATTERNS) if (!p.strokes && p.flow) p.strokes = still(p.flow); // the still picture, where it isn't drawn by hand
 
 export const PATTERN_BY_KEY = Object.fromEntries(PATTERNS.map((p) => [p.key, p]));
 
@@ -210,9 +325,14 @@ export function newImportKey(name) {
 /** Frame count of an animated pattern (1 for everything else). */
 export function frameCount(pattern) { return pattern.frames ? pattern.frames.length : 1; }
 
+/** Does this pattern move by itself (so the cue's Flow does something)? */
+export function hasFlow(pattern) { return !!pattern?.flow; }
+
 /**
- * The strokes to draw right now. opts: { text, frame } — `text` for the Text
- * pattern, `frame` (an integer, wraps) for an animated import.
+ * The strokes to draw right now. opts: { text, frame, phase } — `text` for the
+ * Text pattern, `frame` (an integer, wraps) for an animated import, `phase`
+ * (cycles) for a pattern on the move. A moving pattern reuses its arrays: read
+ * the result before asking for the next one.
  */
 export function patternStrokes(pattern, opts = {}) {
   if (pattern.text) return textStrokes(opts.text ?? DEFAULT_TEXT);
@@ -220,53 +340,86 @@ export function patternStrokes(pattern, opts = {}) {
     const n = pattern.frames.length;
     return n ? pattern.frames[(((opts.frame | 0) % n) + n) % n] : [];
   }
-  return pattern.strokes;
-}
-
-/** Flatten strokes into [a, b] segment pairs, honouring visible-points (0..1). */
-export function patternSegments(pattern, visible = 1, opts = {}) {
-  const segs = [];
-  for (const stroke of patternStrokes(pattern, opts)) {
-    for (let i = 0; i < stroke.length - 1; i++) segs.push([stroke[i], stroke[i + 1]]);
-  }
-  const keep = Math.max(1, Math.round(segs.length * Math.max(0, Math.min(1, visible))));
-  return segs.slice(0, keep);
+  return pattern.flow && Number.isFinite(opts.phase) ? pattern.flow(opts.phase) : pattern.strokes;
 }
 
 /**
- * Draw a pattern into a thumbnail canvas: soft glow pass, then a crisp core,
- * so it reads as a laser rather than a line drawing. Imported patterns show
- * their own colours (first frame).
+ * Draw a pattern into a thumbnail canvas. Beams and sheets are drawn the way
+ * they look in the air — light fanning out of the projector — because their
+ * flat picture (a row of dots, one line) says nothing. Everything else shows
+ * its picture: a soft glow, then a crisp core, so it reads as a laser rather
+ * than a line drawing. Imported patterns show their own colours (first frame).
+ * phase: a moment of a moving pattern (the library plays it on hover).
  */
-export function drawPatternThumb(c, pat, { color = [0.37, 0.88, 0.67] } = {}) {
+export function drawPatternThumb(c, pat, { color = [0.37, 0.88, 0.67], phase = null, text = DEFAULT_TEXT } = {}) {
   const ctx = c.getContext('2d');
   const w = c.width, h = c.height;
+  ctx.globalCompositeOperation = 'source-over';
   ctx.fillStyle = '#050608';
   ctx.fillRect(0, 0, w, h);
   if (!pat) return;
-  const s = Math.min(w, h) * 0.42;
-  const strokes = patternStrokes(pat, { frame: 0 });
+  const strokes = patternStrokes(pat, { frame: 0, phase, text });
   const rgb = (r, g, b, a) => `rgba(${(r * 255) | 0},${(g * 255) | 0},${(b * 255) | 0},${a})`;
   ctx.save();
-  ctx.translate(w / 2, h / 2);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  ctx.globalCompositeOperation = 'lighter';
+  if (pat.group === 'beams') { aerialThumb(ctx, w, h, strokes, (a) => rgb(...color, a)); ctx.restore(); return; }
+  const s = Math.min(w, h) * 0.42;
+  ctx.translate(w / 2, h / 2);
   for (const [width, alpha] of [[6, 0.18], [2.2, 1]]) {
     ctx.lineWidth = width;
-    if (!pat.colored) {
-      ctx.strokeStyle = rgb(...color, alpha);
-      ctx.beginPath();
-      for (const stroke of strokes) stroke.forEach(([x, y], i) => (i ? ctx.lineTo(x * s, -y * s) : ctx.moveTo(x * s, -y * s)));
-      ctx.stroke();
-      continue;
-    }
     for (const stroke of strokes) {
+      const a = alpha * (stroke.w ?? 1);
+      if (a <= 0.01) continue;
+      if (stroke.length === 1) {
+        const [x, y] = stroke[0];
+        ctx.fillStyle = rgb(...color, a);
+        ctx.beginPath(); ctx.arc(x * s, -y * s, width * 0.9, 0, TAU); ctx.fill();
+        continue;
+      }
+      if (!pat.colored) {
+        ctx.strokeStyle = rgb(...color, a);
+        ctx.beginPath();
+        stroke.forEach(([x, y], i) => (i ? ctx.lineTo(x * s, -y * s) : ctx.moveTo(x * s, -y * s)));
+        ctx.stroke();
+        continue;
+      }
       for (let i = 1; i < stroke.length; i++) {
-        const a = stroke[i - 1], b = stroke[i];
-        ctx.strokeStyle = rgb(b[2] ?? 1, b[3] ?? 1, b[4] ?? 1, alpha);
-        ctx.beginPath(); ctx.moveTo(a[0] * s, -a[1] * s); ctx.lineTo(b[0] * s, -b[1] * s); ctx.stroke();
+        const p = stroke[i - 1], q = stroke[i];
+        ctx.strokeStyle = rgb(q[2] ?? 1, q[3] ?? 1, q[4] ?? 1, a);
+        ctx.beginPath(); ctx.moveTo(p[0] * s, -p[1] * s); ctx.lineTo(q[0] * s, -q[1] * s); ctx.stroke();
       }
     }
   }
   ctx.restore();
+}
+
+/** Light leaving a projector at the top, landing in front of you. */
+function aerialThumb(ctx, w, h, strokes, col) {
+  const ox = w / 2, oy = h * 0.1;
+  const X = (x) => w / 2 + x * w * 0.43, Y = (y) => h * 0.63 - y * h * 0.27;
+  const glow = ctx.createRadialGradient(ox, oy, 0, ox, oy, h);
+  glow.addColorStop(0, col(0.55)); glow.addColorStop(1, col(0.1));
+  for (const s of strokes) {
+    const a = s.w ?? 1;
+    if (a <= 0.01) continue;
+    ctx.globalAlpha = a;
+    if (s.length === 1) {
+      const x = X(s[0][0]), y = Y(s[0][1]);
+      for (const [width, alpha] of [[7, 0.16], [2.4, 0.9]]) { ctx.lineWidth = width; ctx.strokeStyle = col(alpha); ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(x, y); ctx.stroke(); }
+      ctx.fillStyle = col(1); ctx.beginPath(); ctx.arc(x, y, 3.2, 0, TAU); ctx.fill();
+      continue;
+    }
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.moveTo(ox, oy);
+    for (const [x, y] of s) ctx.lineTo(X(x), Y(y));
+    ctx.closePath(); ctx.globalAlpha = a * 0.5; ctx.fill(); ctx.globalAlpha = a;
+    for (const [width, alpha] of [[6, 0.18], [2.2, 1]]) {
+      ctx.lineWidth = width; ctx.strokeStyle = col(alpha);
+      ctx.beginPath(); s.forEach(([x, y], i) => (i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y)))); ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = col(1); ctx.beginPath(); ctx.arc(ox, oy, 3, 0, TAU); ctx.fill();
 }

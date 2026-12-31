@@ -20,15 +20,17 @@ const QUANT = [
 ];
 
 export class LivePanel {
-  /** roots: { sections, masters, bar }; deps: transport, engine, getLength(), onSpark(on), shell */
-  constructor(roots, { transport, engine, getLength, onSpark, shell }) {
+  /** roots: { sections, masters, bar }; deps: transport, engine, getLength(), onSpark(on), onFullscreen(), shell */
+  constructor(roots, { transport, engine, getLength, onSpark, onFullscreen, shell }) {
     this.r = roots;
     this.transport = transport;
     this.engine = engine;
     this.getLength = getLength;
     this.onSpark = onSpark;
+    this.shell = shell;
     this.quant = prefs.get('live.quant', 'now');
-    this.pending = null; // { t, at, i } a queued jump
+    this.pending = null; // { t, name, i, at, from } a queued jump: to a section, when the clock gets to `at`
+    transport.onChange((_, why) => { if (why !== 'loop') this.pending = null; }); // (whoever jumps, stops or plays anew has changed their mind)
     this._sig = '';
     this._last = {};
 
@@ -70,7 +72,7 @@ export class LivePanel {
         ${fader('size', 'Size', 0, 2, 0.05, 'Laser size and how far movers swing (double-click to reset)')}
         <button type="button" class="btn lv-blackout" data-act="blackout" title="Blackout: kill all light and laser output (B)">${icon('power')}Blackout <kbd>B</kbd></button>
         <button type="button" class="btn spark-btn lv-big" data-act="spark" title="Hold to fire every cold-spark machine">${icon('sparkles')}Hold for sparks</button>
-        <button type="button" class="btn lv-big" data-act="fullscreen" title="Fill the screen (F)">${icon('expand')}Fullscreen <kbd>F</kbd></button>
+        <button type="button" class="btn lv-big" data-act="fullscreen" title="Only the show, over the whole screen. The keys keep working (F)">${icon('expand')}Full screen <kbd>F</kbd></button>
       </div>`;
     roots.masters.querySelector('[data-act="hide"]').addEventListener('click', () => shell.togglePanel('right', false));
     roots.masters.addEventListener('input', (e) => {
@@ -84,7 +86,7 @@ export class LivePanel {
     roots.masters.addEventListener('click', (e) => {
       const act = e.target.closest('[data-act]')?.dataset.act;
       if (act === 'blackout') this.toggleBlackout();
-      else if (act === 'fullscreen') this.toggleFullscreen();
+      else if (act === 'fullscreen') onFullscreen();
     });
     const spark = roots.masters.querySelector('[data-act="spark"]');
     const fire = (on) => { spark.classList.toggle('on', on); this.onSpark(on); };
@@ -142,7 +144,7 @@ export class LivePanel {
   jump(i) {
     const s = this.sections()[i];
     if (!s) return;
-    if (this.quant === 'now' || !this.transport.playing) {
+    if (this.quant === 'now' || !this.shell.pro || !this.transport.playing) { // (Simple doesn't show the choice)
       this.pending = null;
       this.transport.seek(s.t);
       if (!this.transport.playing) this.transport.play();
@@ -152,7 +154,7 @@ export class LivePanel {
     const division = this.quant === 'bar' ? 4 : 1;
     let at = snapTime(this.transport, t, division);
     if (at <= t + 0.01) at += (60 / (this.transport.bpm || 120)) * division;
-    this.pending = { t: s.t, at, i };
+    this.pending = { t: s.t, name: s.name, i, at, from: t };
   }
 
   step(d) {
@@ -168,15 +170,10 @@ export class LivePanel {
     this.syncMasters();
   }
 
-  toggleFullscreen() {
-    if (document.fullscreenElement) document.exitFullscreen?.();
-    else document.documentElement.requestFullscreen?.().catch(() => {});
-  }
-
   syncMasters() {
     const m = this.engine.masters;
     for (const el of this.r.masters.querySelectorAll('[data-master]')) {
-      if (document.activeElement !== el) el.value = m[el.dataset.master];
+      if (+el.value !== m[el.dataset.master]) el.value = m[el.dataset.master];
     }
     const pct = (v) => `${Math.round(v * 100)}%`;
     this.r.masters.querySelector('[data-mval="dimmer"]').textContent = pct(m.dimmer);
@@ -214,7 +211,18 @@ export class LivePanel {
     }
   }
 
+  /** A queued jump: due, or never coming (stopped; the clock went round without reaching it). */
+  _pending() {
+    const p = this.pending, t = this.transport.time;
+    if (!p) return;
+    if (!this.transport.playing) { this.pending = null; return; }
+    if (t < p.at && t >= p.from - 0.05) return;
+    this.pending = null;
+    this.transport.seek(p.t);
+  }
+
   frame() {
+    this._pending(); // also when the bar isn't on screen
     if (!this.r.bar.offsetParent) return; // not in Live
     const s = this.sections();
     const len = this.getLength();
@@ -222,10 +230,6 @@ export class LivePanel {
     if (sig !== this._sig) { this._sig = sig; this._renderPads(s); }
 
     const t = this.transport.time;
-    if (this.pending && (!this.transport.playing || t >= this.pending.at)) {
-      this.transport.seek(this.pending.t);
-      this.pending = null;
-    }
     const cur = this.current(t);
     for (const pad of this.r.sections.querySelectorAll('[data-pad]')) {
       const i = Number(pad.dataset.pad);
@@ -235,7 +239,7 @@ export class LivePanel {
     const next = s[cur + 1];
     const set = (role, text) => { const el = this.r.bar.querySelector(`[data-role="${role}"]`); if (el.textContent !== text) el.textContent = text; };
     set('now', s[cur]?.name || '—');
-    set('next', this.pending ? `Jumping to ${s[this.pending.i].name} in ${Math.max(0, this.pending.at - t).toFixed(1)} s`
+    set('next', this.pending ? `Jumping to ${this.pending.name} in ${Math.max(0, this.pending.at - t).toFixed(1)} s`
       : next ? `Next: ${next.name} in ${fmtTime(Math.max(0, next.t - t))}` : 'Last section');
     set('time', fmtTime(t, false));
     set('len', fmtTime(len, false));

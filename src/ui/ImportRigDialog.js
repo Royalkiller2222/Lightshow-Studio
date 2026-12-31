@@ -119,16 +119,16 @@ export class ImportRigDialog {
         ${sw('fit', 'Fit the room', 'Resize the room around the rig')}
         ${m.hasPositions === false ? '' : sw('center', 'Centre the rig', 'Move the rig to the middle of the room (left–right and front–back)')}` : '';
     const showOpts = m.shows.length ? `
-        <div class="prop"><span class="name">${esc(m.showLabel || 'Show')}</span><span class="ctl"><select data-show aria-label="Show to import as cues">
+        <div class="prop"><span class="name">${esc(m.showLabel || 'Show')}</span><span class="ctl"><select data-show aria-label="Show to import as clips">
           ${m.shows.map((s) => `<option value="${esc(s.id)}"${this.o.show === s.id ? ' selected' : ''}>${esc(s.name)} — ${plural(s.items, 'item')}, ${mmss(s.seconds)}</option>`).join('')}
           <option value=""${this.o.show === '' ? ' selected' : ''}>Don't import ${m.showLabel ? 'it' : 'a show'}</option></select></span></div>
         ${m.markerTracks?.length && this.o.show !== '' ? `<div class="prop" title="A timing track whose marks become timeline markers"><span class="name">Markers</span><span class="ctl"><select data-markers aria-label="Timing track for markers">
           ${m.markerTracks.map((t) => `<option value="${esc(t.id)}"${this.o.markers === t.id ? ' selected' : ''}>${esc(t.name)} — ${plural(t.count, 'mark')}</option>`).join('')}
           <option value=""${this.o.markers === '' ? ' selected' : ''}>None</option></select></span></div>` : ''}
-        ${this.o.show !== '' ? `<div class="prop"><span class="name">Timeline</span><span class="ctl">${seg('cues', [['replace', 'Replace', 'Clear the timeline first'], ['add', 'Add to it', 'Keep the current tracks and cues']], 'Timeline')}</span></div>` : ''}` : '';
+        ${this.o.show !== '' ? `<div class="prop"><span class="name">Timeline</span><span class="ctl">${seg('cues', [['replace', 'Replace', 'Clear the timeline first'], ['add', 'Add to it', 'Keep the current tracks and clips']], 'Timeline')}</span></div>` : ''}` : '';
     const what = m.about ? esc(m.about) : m.format === 'MVR'
       ? 'Positions, aim, names and patch come from the file.'
-      : `Names and patch come from the file${m.hasPositions ? ', positions from its 2D Monitor' : ''}. A workspace doesn't include its fixture definitions, so show cues are our own effects approximating each scene, chaser and EFX — with the exact timing.`;
+      : `Names and patch come from the file${m.hasPositions ? ', positions from its 2D Monitor' : ''}. A workspace doesn't include its fixture definitions, so its clips are our own effects approximating each scene, chaser and EFX — with the exact timing.`;
     const btn = [plan && plural(plan.entries.length, 'fixture'), this.o.show !== '' && (m.showLabel ? `the ${m.showLabel.toLowerCase()}` : 'the show')].filter(Boolean).join(' and ') || 'nothing';
     this.root.innerHTML = `${head}<div class="ad-body">
       <p class="ad-p"><b>${esc(m.fileName)}</b>: ${m.summary ? esc(m.summary) : `${plural(m.count, 'fixture')}${m.count ? ` in ${plural(unis, 'universe')}` : ''}${m.shows.length ? `, ${plural(m.shows.length, 'show')}` : ''}`}${m.skipped ? `. ${esc(m.skipped)}` : ''}.</p>

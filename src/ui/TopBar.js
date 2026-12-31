@@ -53,7 +53,7 @@ export class TopBar {
         <label class="tb-bpm" title="Tempo in beats per minute. Loading a song detects it.">
           <input type="number" min="20" max="300" step="0.01" data-role="bpm" aria-label="Tempo (BPM)" /> BPM
         </label>
-        <div class="tb-tempo" role="group" aria-label="Halve or double the tempo">
+        <div class="tb-tempo pro" role="group" aria-label="Halve or double the tempo">
           <button type="button" data-act="tempoHalf" title="Half tempo — the grid shows twice as many beats as you count">÷2</button>
           <button type="button" data-act="tempoDouble" title="Double tempo — you count twice as many beats as the grid shows">×2</button>
         </div>
@@ -112,7 +112,7 @@ export class TopBar {
     box.innerHTML = `
       <h3>Output</h3>
       <label class="prop"><span class="name">Send Art-Net to</span><span class="ctl"><input type="text" data-out="ip" spellcheck="false" /></span></label>
-      <div class="pro">
+      <div data-role="out-pro">
         <label class="prop"><span class="name">This app</span><span class="ctl"><select data-out="mode">
           <option value="internal">Plays the show (sends DMX)</option>
           <option value="external">Follows a console (previz)</option>
@@ -138,6 +138,9 @@ export class TopBar {
     const pill = this.$('[data-role="output"]');
     const external = o.mode === 'external';
     pill.classList.toggle('listening', external);
+    // Simple does without this, unless a console is in charge: then the way back must be in sight
+    pill.classList.toggle('pro', !external);
+    this.outBox.querySelector('[data-role="out-pro"]').classList.toggle('pro', !external);
     this.$('[data-role="out-label"]').textContent = external ? 'Following console' : (o.sacn ? 'Art-Net + sACN' : 'Art-Net');
     this.$('[data-role="out-ip"]').textContent = external ? 'universe 1' : o.artnetIp;
     pill.title = external
@@ -150,40 +153,31 @@ export class TopBar {
     b.querySelector('[data-out="sacn"]').checked = !!o.sacn;
     b.querySelector('[data-role="out-note"]').textContent = external
       ? 'Your console drives the 3D fixtures over Art-Net universe 1. The timeline is paused while following.'
-      : 'Use 127.0.0.1 to watch the output in QLC+ on this computer, your node\'s IP for a real rig, or x.x.x.255 to broadcast. Windows Firewall must allow the app.';
+      : 'This drives real lights (moving heads, PARs, sparks…). Laser clips are drawn in the 3D view only: they aren\'t sent to real lasers. Use 127.0.0.1 to watch the output in QLC+ on this computer, your node\'s IP for a real rig, or x.x.x.255 to broadcast. Windows Firewall must allow the app.';
   }
 
   // ------------------------------------------------------------------ help
   _buildHelpPopover() {
     const k = (keys, desc) => `<span class="k">${keys.split('+').map((x) => `<kbd>${esc(x)}</kbd>`).join('')}</span><span class="d">${esc(desc)}</span>`;
+    const part = (title, rows) => `<section><h4>${title}</h4><div class="keys">${rows}</div></section>`;
     const box = document.createElement('div');
+    box.className = 'help';
     box.innerHTML = `
-      <h3>Shortcuts</h3>
-      <div class="keys">
-        <span class="hd">Anywhere</span>
-        ${k('Space', 'Play / pause')}
-        ${k('Ctrl+K', 'Search every command')}
-        ${k('Ctrl+Z', 'Undo')}${k('Ctrl+Y', 'Redo')}
-        ${k('Ctrl+S', 'Save the show')}${k('Ctrl+O', 'Open a show')}
-        ${k('Ctrl+,', 'Settings')}
-        ${k('Ctrl+1', 'Build workspace')}${k('Ctrl+2', 'Program workspace')}${k('Ctrl+3', 'Live workspace')}
-        ${k('B', 'Blackout on / off')}
-        <span class="hd">Program</span>
-        ${k('M', 'Add a marker at the playhead')}${k('Ctrl+wheel', 'Zoom the timeline')}
-        <span class="hd">Live</span>
-        ${k('1', 'Jump to section 1 (… 9)')}${k('←', 'Previous / next section (→)')}${k('F', 'Fullscreen')}
-        <span class="hd">3D view</span>
-        ${k('V', 'Select tool')}${k('X', 'Move tool')}${k('C', 'Rotate tool')}
-        ${k('Del', 'Delete the selected fixture or cue')}${k('Esc', 'Deselect')}
-        <span class="hd">Mouse</span>
-        <span class="k muted small">Left-drag</span><span class="d">Orbit the camera</span>
-        <span class="k muted small">Right-drag</span><span class="d">Pan</span>
-        <span class="k muted small">Scroll</span><span class="d">Zoom</span>
-      </div>
-      <button type="button" class="btn primary help-guide" data-help="guide">${icon('book', 'sm')}User guide<kbd>F1</kbd></button>
       <div class="help-actions">
-        <button type="button" class="btn sm" data-help="tour">${icon('play', 'sm')}Take the tour</button>
-        <button type="button" class="btn sm" data-help="welcome">${icon('logo', 'sm')}Welcome screen</button>
+        <button type="button" class="btn primary" data-help="guide">${icon('book', 'sm')}User guide<kbd>F1</kbd></button>
+        <button type="button" class="btn" data-help="tour">${icon('play', 'sm')}Take the tour</button>
+        <button type="button" class="btn" data-help="welcome">${icon('logo', 'sm')}Start screen</button>
+      </div>
+      <h3>Shortcuts</h3>
+      <div class="help-keys">
+        ${part('Anywhere', k('Space', 'Play / pause') + k('F', 'Watch full screen') + k('Ctrl+K', 'Search every command')
+    + k('Ctrl+Z', 'Undo') + k('Ctrl+Y', 'Redo') + k('Ctrl+S', 'Save the show') + k('Ctrl+O', 'Open a show') + k('Ctrl+,', 'Settings')
+    + k('Ctrl+1', 'Build (2: Program, 3: Live)') + k('B', 'Blackout on / off'))}
+        ${part('Live', k('1', 'Jump to section 1 (… 9)') + k('←', 'Previous / next section (→)') + k('A', 'Auto on / off'))}
+        ${part('Program', k('←', 'A beat back or on (→); Shift: a bar') + k('Ctrl+C', 'Copy the selected clips') + k('Ctrl+V', 'Paste at the playhead')
+    + k('Ctrl+D', 'Duplicate') + k('S', 'Split at the playhead') + k('L', 'Loop the selection or section') + k('M', 'Add a marker at the playhead') + k('Ctrl+wheel', 'Zoom the timeline'))}
+        ${part('3D view', k('V', 'Select tool') + k('X', 'Move tool') + k('C', 'Rotate tool') + k('Del', 'Delete what is selected') + k('Esc', 'Deselect')
+    + '<span class="k muted small">Left-drag</span><span class="d">Look around</span><span class="k muted small">Right-drag</span><span class="d">Move sideways</span><span class="k muted small">Scroll</span><span class="d">Closer, further</span>')}
       </div>`;
     box.addEventListener('click', (e) => {
       const a = e.target.closest('[data-help]')?.dataset.help;

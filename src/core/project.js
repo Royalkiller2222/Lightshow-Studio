@@ -7,23 +7,29 @@
 // lanes, no tracks) are converted on open by tracksFromLanes(); older files
 // without projector targets / palettes open with "all projectors" and the
 // preset palettes.
-// Audio isn't embedded — its name is stored as a reminder and the song is
-// re-loaded by hand. Undo/redo re-apply whole-project snapshots: simple, and
-// it covers everything with one record() call per committed edit.
+// Audio isn't embedded: the song's name and length are stored, and
+// core/ShowFiles.js finds the song on this PC when the show opens.
+//
+// Undo/redo re-apply whole-project snapshots: simple, and it covers everything
+// with one record() call per committed edit. Two things keep that quick: a rig
+// that didn't change is left standing (see applyProject), and the bulky data of
+// imported patterns is kept once, next to the snapshots (Blobs).
 
 import * as THREE from 'three';
-import { loadAnim } from '../laser/envelopes.js';
-import { EFFECT_BY_KEY } from '../show/effects.js';
+import { loadAnim, cleanLaserParams } from '../laser/envelopes.js';
+import { EFFECTS, EFFECT_BY_KEY } from '../show/effects.js';
 import { GROUPS } from '../show/ShowEngine.js';
 import { makeLayer } from '../show/looks.js';
 import { importedPatterns, setImported, cleanText } from '../laser/patterns.js';
 import { serializeImported, loadImported, clampFps } from '../laser/ilda.js';
-import { defaultPalettes, normalizePalettes, normalizeColorRef, normalizeOutput, isDefaultOutput } from '../laser/palettes.js';
+import { normalizeMoves } from '../laser/moves.js';
+import { defaultPalettes, normalizePalettes, normalizeColorRef, isDefaultOutput } from '../laser/palettes.js';
 import { normalizeAutoSettings } from '../auto/director.js';
 import { normalizeSongMap } from '../auto/analyze.js';
 
 // 5: imported ILDA patterns, cue text (Text pattern) + frame rate;
-//    later in 5 (optional fields): Auto settings, auto tracks/markers, song map
+//    later in 5 (optional fields): Auto settings, auto tracks/markers, song map,
+//    moves (move with the music), fades, Flow (a file without it: patterns stand still)
 // 4: laser projectors (output settings, track targets) + palettes
 // 3: fixture cues are looks (layers) · 2: named tracks + markers · 1: anonymous lanes
 export const PROJECT_VERSION = 5;
@@ -66,90 +72,136 @@ export function tracksFromLanes(cues) {
   return { tracks, index };
 }
 
-/**
- * ctx: { room, houseLight, placement, rig, patch, engine, transport, audio,
- *        atmosphere, timeline, editTools }
- */
-export function serializeProject(ctx) {
-  const { room, patch, engine, transport, audio, atmosphere } = ctx;
-  const order = patch.entries.map((e) => e.fixture);
-  const idx = new Map(order.map((f, i) => [f, i]));
+/** Long strings kept once, whatever number of snapshots mentions them. */
+export class Blobs {
+  constructor() { this.byText = new Map(); this.byId = []; }
+  id(text) {
+    if (!this.byText.has(text)) { this.byText.set(text, this.byId.length); this.byId.push(text); }
+    return this.byText.get(text);
+  }
+  /** A snapshot's data with the long strings back in: what a show file holds. */
+  unpack(data) {
+    for (const p of data.patterns || []) if (p.blob != null) { p.data = this.byId[p.blob]; delete p.blob; }
+    return data;
+  }
+}
+
+function serializeFixtures(patch) {
+  const idx = new Map(patch.entries.map((e, i) => [e.fixture, i]));
   const v = new THREE.Vector3();
+  return patch.entries.map((e) => {
+    const fx = e.fixture;
+    fx.getPosition(v);
+    return {
+      type: fx.typeKey, universe: fx.universe, startAddress: fx.startAddress, label: e.label,
+      pos: [+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)], rot: fx.getRotation().map((r) => +r.toFixed(4)),
+      mirror: fx.mirror && idx.has(fx.mirror) ? idx.get(fx.mirror) : null,
+      // laser projector output (only when changed from the defaults)
+      laser: fx.laserOut && !isDefaultOutput(fx.laserOut) ? { ...fx.laserOut } : undefined,
+    };
+  });
+}
+
+/**
+ * ctx: { room, houseLight, placement, rig, patch, engine, transport, project,
+ *        atmosphere, timeline, editTools } — project.song: { name, length } | null
+ * blobs: for undo snapshots, where the long strings go.
+ */
+export function serializeProject(ctx, blobs = null) {
+  const { room, patch, engine, transport, project, atmosphere } = ctx;
+  const idx = new Map(patch.entries.map((e, i) => [e.fixture, i]));
   const trackIdx = new Map(engine.tracks.map((t, i) => [t.id, i]));
   return {
     app: 'lightshow-studio', version: PROJECT_VERSION,
     room: { w: room.size.width, d: room.size.depth, h: room.size.height },
     settings: {
       bpm: transport.bpm, beatOffset: transport.beatOffset, tempoByHand: transport.byHand || undefined,
-      haze: atmosphere.haze, brightness: atmosphere.brightness, house: atmosphere.house,
+      haze: atmosphere.haze, brightness: atmosphere.brightness, house: atmosphere.houseMode ?? atmosphere.house,
     },
-    fixtures: patch.entries.map((e) => {
-      const fx = e.fixture;
-      fx.getPosition(v);
-      return {
-        type: fx.typeKey, universe: fx.universe, startAddress: fx.startAddress, label: e.label,
-        pos: [+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)], rot: fx.getRotation().map((r) => +r.toFixed(4)),
-        mirror: fx.mirror && idx.has(fx.mirror) ? idx.get(fx.mirror) : null,
-        // laser projector output (only when changed from the defaults)
-        laser: fx.laserOut && !isDefaultOutput(fx.laserOut) ? { ...fx.laserOut } : undefined,
-      };
-    }),
+    fixtures: serializeFixtures(patch),
+    // (ids: undo gives tracks and cues theirs back, so a selection finds them again)
     tracks: engine.tracks.map((t) => ({
-      name: t.name, kind: t.kind, groupId: t.groupId, mute: t.mute, solo: t.solo, open: t.open,
+      id: t.id, name: t.name, kind: t.kind, groupId: t.groupId, mute: t.mute, solo: t.solo, open: t.open,
       // laser tracks: null = every projector, else fixture indices
       target: t.target ? t.target.filter((f) => idx.has(f)).map((f) => idx.get(f)) : null,
-      auto: t.auto || undefined, // made by Pregenerate
+      auto: t.auto || undefined, // made by an Auto show: for which song (before v0.19 just true)
     })),
     // imported ILDA patterns travel inside the show file
-    patterns: importedPatterns().map(serializeImported),
+    patterns: importedPatterns().map(serializeImported).map((p) => { if (!blobs) return p; const { data, ...rest } = p; return { ...rest, blob: blobs.id(data) }; }),
     palettes: engine.palettes.map((p) => ({ id: p.id, name: p.name, colors: p.colors.map((c) => [...c]) })),
     cues: engine.cues.map((c) => (c.kind === 'laser'
       ? {
-        kind: 'laser', pattern: c.pattern,
+        id: c.id, kind: 'laser', pattern: c.pattern,
         start: c.start, duration: c.duration, track: trackIdx.get(c.track) ?? 0,
         params: { ...c.params, color: [...c.params.color] },
         anim: c.anim ? structuredClone(c.anim) : undefined, // laser keyframe envelopes
-        colorRef: c.colorRef ? { ...c.colorRef } : undefined, // palette colour
+        colorRef: normalizeColorRef(c.colorRef) || undefined, // palette colour
         text: c.text != null ? c.text : undefined, // Text pattern
         fps: c.fps || undefined, // animated (imported) pattern frame rate
+        moves: normalizeMoves(c.moves), // moves with the music (always in the same order: "Edited" compares the text of two snapshots)
+        fadeIn: c.fadeIn || undefined, fadeOut: c.fadeOut || undefined,
       }
       : {
-        kind: 'fixture', name: c.name, groupId: c.groupId,
+        id: c.id, kind: 'fixture', name: c.name, groupId: c.groupId,
         start: c.start, duration: c.duration, track: trackIdx.get(c.track) ?? 0,
         layers: c.layers.map((l) => ({ effectKey: l.effectKey, params: structuredClone(l.params) })),
+        fadeIn: c.fadeIn || undefined, fadeOut: c.fadeOut || undefined,
       })),
     markers: (engine.markers || []).map((m) => ({ t: m.t, name: m.name, auto: m.auto || undefined })).sort((x, y) => x.t - y.t),
     auto: normalizeAutoSettings(engine.autoSettings), // Auto (live + pregenerate) settings
     songMap: normalizeSongMap(engine.songMap) || undefined, // the user's section edits for Pregenerate
-    audioName: audio.name || null,
+    audioName: project.song?.name || null,
+    audioLength: project.song?.length || undefined, // seconds: tells two songs of one name apart
   };
 }
 
-/** Replace the current show with `data`. Throws on a file that isn't a project. */
-export function applyProject(ctx, data, { keepTransport = false } = {}) {
+const num = (v, lo, hi, or) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : or);
+const text = (v, or) => (typeof v === 'string' && v.trim() ? v.slice(0, 200) : or);
+const group = (id) => (GROUPS.some((g) => g.id === id) ? id : 'movers');
+
+/**
+ * Replace the current show with `data`. Throws on a file that isn't a project.
+ * One that is may come from anybody and hold anything: every value is checked
+ * here (or by the module it belongs to), so past this point a number is a
+ * number and a name is a text; what makes no sense is set right or left out.
+ * undo: one of our own snapshots is coming back — the playhead stays, ids are kept.
+ */
+export function applyProject(ctx, data, { undo = false } = {}) {
   if (!data || data.app !== 'lightshow-studio' || !Array.isArray(data.fixtures)) {
     throw new Error('not a Lightshow Studio show file');
   }
-  const { room, houseLight, placement, rig, engine, transport, atmosphere, timeline, editTools } = ctx;
-  editTools.deselect();
-  rig.clear();
+  const { room, houseLight, placement, rig, patch, engine, transport, atmosphere, timeline, editTools } = ctx;
+  if (!undo) { editTools.deselect(); engine.show++; }
   engine.cues.length = 0;
   engine.tracks.length = 0;
-  engine.markers = (data.markers || [])
+  engine.markers = (Array.isArray(data.markers) ? data.markers : [])
     .filter((m) => m && Number.isFinite(m.t))
-    .map((m) => (m.auto ? { t: Math.max(0, m.t), name: String(m.name || 'Marker'), auto: true } : { t: Math.max(0, m.t), name: String(m.name || 'Marker') }))
+    .map((m) => ({ t: Math.max(0, m.t), name: text(m.name, 'Marker'), ...(m.auto ? { auto: true } : {}) }))
     .sort((a, b) => a.t - b.t);
 
-  const r = data.room || { w: 14, d: 18, h: 6 };
-  room.build(r.w, r.d, r.h);
-  houseLight.setRoom(r.w, r.d, r.h);
-  placement.setTrussY(r.h - 0.6);
+  const r = { w: num(data.room?.w, 3, 200, 14), d: num(data.room?.d, 3, 200, 18), h: num(data.room?.h, 2, 60, 6) };
+  if (r.w !== room.size.width || r.d !== room.size.depth || r.h !== room.size.height) {
+    room.build(r.w, r.d, r.h);
+    houseLight.setRoom(r.w, r.d, r.h);
+    placement.setTrussY(r.h - 0.6);
+  }
 
-  const made = data.fixtures.map((f) => rig.restore(f));
-  data.fixtures.forEach((f, i) => {
-    if (f.mirror != null && made[i] && made[f.mirror]) made[i].mirror = made[f.mirror];
-    if (made[i] && made[i].laserOut) made[i].laserOut = normalizeOutput(f.laser);
-  });
+  // The same rig stays standing: building it again takes time, and its moving
+  // heads would swing in from their rest position at every undo.
+  let made;
+  if (JSON.stringify(serializeFixtures(patch)) === JSON.stringify(data.fixtures)) made = patch.entries.map((e) => e.fixture);
+  else {
+    editTools.deselect();
+    patch.batch(() => {
+      rig.clear();
+      made = data.fixtures.map((f) => rig.restore(f));
+      data.fixtures.forEach((f, i) => {
+        const fx = made[i], twin = fx && Number.isInteger(f.mirror) && f.mirror !== i ? made[f.mirror] : null;
+        if (!fx) return;
+        if (twin && !fx.mirror && !twin.mirror) { fx.mirror = twin; twin.mirror = fx; } // (always both ways)
+      });
+    });
+  }
 
   engine.palettes = normalizePalettes(data.palettes) ?? defaultPalettes();
   engine.autoSettings = normalizeAutoSettings(data.auto);
@@ -157,8 +209,8 @@ export function applyProject(ctx, data, { keepTransport = false } = {}) {
   setImported(loadImported(data.patterns));
 
   // Tracks: saved ones (v2), or derived from the old lanes (v1).
-  const cues = data.cues || [];
-  let savedTracks = Array.isArray(data.tracks) ? data.tracks : null;
+  const cues = (Array.isArray(data.cues) ? data.cues : []).filter((c) => c && Number.isFinite(c.start) && Number.isFinite(c.duration) && c.duration > 0);
+  let savedTracks = Array.isArray(data.tracks) ? data.tracks.filter(Boolean) : null;
   let cueTrack;
   if (savedTracks) {
     cueTrack = cues.map((c) => c.track ?? 0);
@@ -168,17 +220,18 @@ export function applyProject(ctx, data, { keepTransport = false } = {}) {
     cueTrack = m.index;
   }
   const made2 = savedTracks.map((t) => engine.addTrack({
-    name: t.name, kind: t.kind === 'laser' ? 'laser' : 'fixture', groupId: t.groupId || 'movers',
+    name: text(t.name, null), kind: t.kind === 'laser' ? 'laser' : 'fixture', groupId: group(t.groupId),
     // a saved projector list -> those fixtures (ones that failed to load drop out)
     target: Array.isArray(t.target) ? t.target.map((i) => made[i]).filter((f) => f && f.laser) : null,
-    mute: !!t.mute, solo: !!t.solo, open: !!t.open, auto: !!t.auto,
+    mute: !!t.mute, solo: !!t.solo, open: !!t.open, auto: text(t.auto, !!t.auto),
   }));
+  if (undo) made2.forEach((t, i) => engine.keepId(t, savedTracks[i].id, true));
   // A cue pointing at a missing / wrong-kind track gets a fresh track of its kind.
   const trackFor = (c, i) => {
     const t = made2[cueTrack[i]];
     const kind = c.kind === 'laser' ? 'laser' : 'fixture';
     if (t && t.kind === kind) return t;
-    const fresh = engine.addTrack({ kind, groupId: c.groupId || 'movers', name: kind === 'laser' ? 'Laser' : 'Fixtures' });
+    const fresh = engine.addTrack({ kind, groupId: group(c.groupId), name: kind === 'laser' ? 'Laser' : 'Fixtures' });
     made2.push(fresh);
     return fresh;
   };
@@ -186,34 +239,38 @@ export function applyProject(ctx, data, { keepTransport = false } = {}) {
   cues.forEach((c, i) => {
     const track = trackFor(c, i).id;
     const cue = c.kind === 'laser'
-      ? engine.addLaserCue({ pattern: c.pattern, start: c.start, duration: c.duration, track })
+      ? engine.addLaserCue({ pattern: text(c.pattern, undefined), start: c.start, duration: c.duration, track })
       : engine.addCue({
         // v3 stores layers; v1/v2 fixture cues were a single effect -> a one-layer look.
-        layers: Array.isArray(c.layers)
-          ? c.layers.map((l) => makeLayer(l.effectKey, l.params || {}))
-          : [makeLayer(c.effectKey || 'i-flat', c.params || {})],
-        name: c.name, groupId: c.groupId, start: c.start, duration: c.duration, track,
+        layers: (Array.isArray(c.layers) ? c.layers : [{ effectKey: c.effectKey || 'i-flat', params: c.params }])
+          .filter((l) => l && EFFECTS.some((e) => e.key === l.effectKey)).map((l) => makeLayer(l.effectKey, l.params)),
+        name: text(c.name, null), groupId: group(c.groupId), start: c.start, duration: c.duration, track,
       });
-    if (c.kind === 'laser' && c.params) cue.params = { ...cue.params, ...c.params, color: [...(c.params.color || cue.params.color)] };
+    if (undo) engine.keepId(cue, c.id);
+    // (before v0.19 patterns stood still: a cue without Flow keeps doing that)
+    if (c.kind === 'laser' && c.params) cue.params = cleanLaserParams(c.params, { ...cue.params, flow: 0 });
+    for (const k of ['fadeIn', 'fadeOut']) if (Number.isFinite(c[k]) && c[k] > 0) cue[k] = Math.min(c[k], cue.duration);
     const anim = c.kind === 'laser' ? loadAnim(c.anim) : undefined;
     if (anim) cue.anim = anim;
     if (c.kind === 'laser') {
       cue.colorRef = normalizeColorRef(c.colorRef, engine.palettes);
       if (typeof c.text === 'string') cue.text = cleanText(c.text);
       if (Number.isFinite(c.fps)) cue.fps = clampFps(c.fps);
+      const moves = normalizeMoves(c.moves);
+      if (moves) cue.moves = moves;
     }
   });
   engine.syncTracks();
 
   const s = data.settings || {};
-  if (Number.isFinite(s.bpm)) transport.bpm = s.bpm;
-  if (Number.isFinite(s.beatOffset)) transport.beatOffset = s.beatOffset;
+  transport.bpm = num(s.bpm, 20, 300, transport.bpm);
+  transport.beatOffset = num(s.beatOffset, 0, 3600, transport.beatOffset);
   transport.byHand = s.tempoByHand === true;
   if (Number.isFinite(s.haze)) atmosphere.setHaze(s.haze);
   if (Number.isFinite(s.brightness)) atmosphere.setBrightness(s.brightness);
-  if (typeof s.house === 'boolean') atmosphere.setHouse(s.house);
+  atmosphere.setHouse(s.house === 'task' || s.house === true ? s.house : false);
 
-  if (!keepTransport) transport.stop();
+  if (!undo) transport.stop();
   // Cues/tracks/markers were recreated; drop stale selections.
   timeline.selectedTrack = null;
   timeline.selectedMarker = null;
@@ -244,14 +301,15 @@ export class History {
 
   /** Forget history; the current show becomes the clean baseline. */
   reset() {
+    this.present = this.snapshot(); // (first: if this throws, nothing is forgotten)
     this.past.length = 0;
     this.future.length = 0;
-    this.present = this.snapshot();
     this.saved = this.present;
     this._emit();
   }
 
-  markSaved() { this.saved = this.present; this._emit(); }
+  /** What was just written to disk (by default what's on screen) counts as saved. */
+  markSaved(snap = this.present) { this.saved = snap; this._emit(); }
 
   /** Snapshot after a committed edit (no-op if nothing changed). */
   record() {
@@ -281,7 +339,8 @@ export class History {
 
   _apply() {
     this.applying = true;
-    try { this.restore(this.present); } finally { this.applying = false; }
+    // (what came back is what counts: it may differ a little, see restore in app.js)
+    try { this.restore(this.present); this.present = this.snapshot(); } finally { this.applying = false; }
     this._emit();
   }
 }

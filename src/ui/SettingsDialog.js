@@ -3,7 +3,9 @@
 // show). Sections:
 //   Theme     — Dark (default), Blackout, Light, Custom (pick the colours)
 //   Start-up  — show the welcome screen every time
-//   Interface — Simple / Pro, put the panels back to their first sizes
+//   Interface — Simple / Pro, put the panels back to their first sizes, how
+//               sharp the 3D view is drawn
+//   Sound     — the lights a little later or earlier than the sound
 //   Updates   — version, last check, Check for updates, the weekly switch
 // Everything here is a per-computer preference (dom.js prefs), applied at once.
 
@@ -11,9 +13,12 @@ import { icon } from './icons.js';
 import { esc, prefs } from './dom.js';
 import { THEMES, CUSTOM_KEYS, CUSTOM_PRESETS, getTheme, setTheme } from './theme.js';
 import { ago } from './Updates.js';
+import { SHARPNESS } from '../viz/Sharpness.js';
+
+const against = (ms) => (ms ? `${Math.abs(ms)} ms ${ms > 0 ? 'later' : 'earlier'}` : 'together');
 
 export class SettingsDialog {
-  /** deps: shell, updates (Updates), resetLayout() */
+  /** deps: shell, updates (Updates), resetLayout(), sharpness() / setSharpness(key) (viz/Sharpness.js), lights() / setLights(ms) (after the sound) */
   constructor(deps) {
     this.d = deps;
     this.version = '';
@@ -38,6 +43,8 @@ export class SettingsDialog {
       if (theme) { setTheme(theme); this.render(); this.root.querySelector(`[data-theme-id="${theme}"]`)?.focus(); return; }
       const mode = e.target.closest('[data-st-mode]')?.dataset.stMode;
       if (mode) { this.d.shell.setPro(mode === 'pro'); return; }
+      const sharp = e.target.closest('[data-st-sharp]')?.dataset.stSharp;
+      if (sharp) { this.d.setSharpness(sharp); this._syncMode(); return; }
       if (act === 'close') this.close();
       else if (act === 'preset-dark' || act === 'preset-light') {
         setTheme('custom', { ...CUSTOM_PRESETS[act.slice(7)] });
@@ -48,8 +55,10 @@ export class SettingsDialog {
       } else if (act === 'see-update') { this.close(); this.d.updates.open(); }
       else if (act === 'reset-layout') { this.d.resetLayout(); }
     });
-    // colour pickers apply live while you drag
+    this.root.addEventListener('dblclick', (e) => { if (e.target.dataset?.pref === 'lights') { e.target.value = 0; this._lights(0); } });
+    // colour pickers and sliders apply live while you drag
     this.root.addEventListener('input', (e) => {
+      if (e.target.dataset?.pref === 'lights') this._lights(+e.target.value);
       const key = e.target.dataset?.custom;
       if (!key) return;
       const { custom } = getTheme();
@@ -108,8 +117,8 @@ export class SettingsDialog {
         </section>
         <section class="st-sec">
           <h3>Start-up</h3>
-          <label class="st-line"><input type="checkbox" class="switch" data-pref="welcome"${prefs.get('startup.welcome', false) ? ' checked' : ''} />
-            <span>Show the welcome screen every time the app starts</span></label>
+          <label class="st-line"><input type="checkbox" class="switch" data-pref="welcome"${prefs.get('startup.welcome', true) ? ' checked' : ''} />
+            <span>Show the start screen every time the app opens</span></label>
         </section>
         <section class="st-sec">
           <h3>Interface</h3>
@@ -122,6 +131,15 @@ export class SettingsDialog {
           <div class="st-line"><span class="grow">Panel sizes</span>
             <button type="button" class="btn sm" data-act="reset-layout" title="Every workspace's panels go back to their first sizes and are all shown">Reset panels</button>
           </div>
+          <div class="st-line"><span class="grow">Sharpness of the 3D view</span>
+            <div class="seg" role="group" aria-label="Sharpness of the 3D view">${SHARPNESS.map((m) => `<button type="button" data-st-sharp="${m.key}" title="${esc(m.hint)}">${esc(m.label)}</button>`).join('')}</div>
+          </div>
+        </section>
+        <section class="st-sec">
+          <h3>Sound</h3>
+          <label class="st-line"><span class="grow">Lights against the sound</span>
+            <input type="range" min="-200" max="500" step="10" data-pref="lights" value="${this.d.lights()}" title="Double-click: back to normal" /><output data-role="lights">${against(this.d.lights())}</output></label>
+          <p class="ad-p small muted">Bluetooth speakers and headphones play a little late. Start a song and move this until the lights hit on the beat.</p>
         </section>
         <section class="st-sec">
           <h3>Updates</h3>
@@ -132,8 +150,14 @@ export class SettingsDialog {
     this._syncUpdates();
   }
 
+  _lights(ms) {
+    this.d.setLights(ms);
+    this.root.querySelector('[data-role="lights"]').textContent = against(ms);
+  }
+
   _syncMode() {
     for (const b of this.root.querySelectorAll('[data-st-mode]')) b.setAttribute('aria-pressed', String((b.dataset.stMode === 'pro') === this.d.shell.pro));
+    for (const b of this.root.querySelectorAll('[data-st-sharp]')) b.setAttribute('aria-pressed', String(b.dataset.stSharp === this.d.sharpness()));
   }
 
   _syncUpdates() {

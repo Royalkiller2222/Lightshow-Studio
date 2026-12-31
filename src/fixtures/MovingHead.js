@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { Fixture } from './Fixture.js';
 import { MovingHeadRGB } from './FixtureProfile.js';
 import { createBeamMaterial, createUnitConeGeometry } from '../viz/beam.js';
+import { poolLight } from '../viz/SpotPool.js';
 
 const bodyMaterial = new THREE.MeshStandardMaterial({
   color: 0x2b2b30, roughness: 0.55, metalness: 0.45,
@@ -80,15 +81,7 @@ export class MovingHead extends Fixture {
     this.head.add(this.beam);
 
     // --- Real light for pools on the floor/props ---
-    this.spot = new THREE.SpotLight(0xffffff, 0, this.beamLength * 2.2, Math.PI / 8, 0.45, 1.0);
-    this.spot.castShadow = false;
-    this.head.add(this.spot);
-    this.spotTarget = new THREE.Object3D();
-    scene.add(this.spotTarget);
-    this.spot.target = this.spotTarget;
-
-    this._dir = new THREE.Vector3();
-    this._pos = new THREE.Vector3();
+    this.pool = poolLight({ distance: this.beamLength * 2.2, penumbra: 0.45 });
   }
 
   getPosition(target) {
@@ -110,7 +103,6 @@ export class MovingHead extends Fixture {
       if (o.material && o.material !== bodyMaterial) o.material.dispose();
     });
     this.scene.remove(this.base);
-    this.scene.remove(this.spotTarget);
   }
 
   update(dt) {
@@ -130,7 +122,7 @@ export class MovingHead extends Fixture {
 
     this.lensMaterial.color.setRGB(r * dimmer, g * dimmer, b * dimmer);
     this.beam.visible = on;
-    this.spot.visible = on;
+    this.pool.on = on;
     if (!on) return;
 
     const endRadius = Math.tan(THREE.MathUtils.degToRad(beamAngle / 2)) * this.beamLength;
@@ -139,11 +131,10 @@ export class MovingHead extends Fixture {
     u.uColor.value.setRGB(r, g, b);
     u.uIntensity.value = dimmer * 1.8;
 
-    this.spot.color.setRGB(r, g, b);
-    this.spot.intensity = dimmer * 22;
-    this.spot.angle = THREE.MathUtils.degToRad(beamAngle / 2);
-    this.head.getWorldPosition(this._pos);
-    this.head.getWorldDirection(this._dir);
-    this.spotTarget.position.copy(this._pos).addScaledVector(this._dir, this.beamLength);
+    this.pool.color.setRGB(r, g, b);
+    this.pool.intensity = dimmer * 22;
+    this.pool.angle = THREE.MathUtils.degToRad(beamAngle / 2);
+    this.head.getWorldPosition(this.pool.pos);
+    this.head.getWorldDirection(this.pool.dir);
   }
 }

@@ -27,8 +27,8 @@ export class AutoShowDialog {
   /**
    * deps: hasSong(), onLoadSong(), analysis() -> analyzeSong result (cached),
    *       editSection(t, { kind, mood }) (null = as heard), resetSongMap(),
-   *       getSettings(), setSettings(s), palettes(), projectors(),
-   *       bySide() (do the projectors stand left and right of each other?),
+   *       getSettings(), setSettings(s), palettes(), projectors() (how many),
+   *       sides() -> { sides, apart } (core/rigs.js stageSides),
    *       autoTrackCount(), onGenerate()
    */
   constructor(deps) {
@@ -40,7 +40,7 @@ export class AutoShowDialog {
     this.root.className = 'ad';
     this.root.setAttribute('role', 'dialog');
     this.root.setAttribute('aria-modal', 'true');
-    this.root.setAttribute('aria-label', 'Pregenerate an Auto show');
+    this.root.setAttribute('aria-label', 'Auto show');
     this.root.hidden = true;
     document.body.append(this.back, this.root);
     this.back.addEventListener('pointerdown', () => this.close());
@@ -96,11 +96,11 @@ export class AutoShowDialog {
   }
 
   render() {
-    const head = `<div class="ad-head">${icon('sparkles')}<span class="ad-title">Pregenerate an Auto show</span>
+    const head = `<div class="ad-head">${icon('sparkles')}<span class="ad-title">Auto show</span>
       <button type="button" class="btn ghost icon sm" data-act="close" title="Close (Esc)" aria-label="Close">${icon('x', 'sm')}</button></div>`;
     if (!this.d.hasSong()) {
       this.root.innerHTML = `${head}<div class="ad-body">
-        <p class="ad-p">Pregenerate reads the whole song — its builds, drops and breaks — and writes a laser show onto the timeline that you can then edit.</p>
+        <p class="ad-p">The app listens to the whole song — its builds, drops and breaks — and writes a laser show onto the timeline that you can then change.</p>
         <div class="tip">${icon('music', 'sm')}<div>Load a song first.</div></div></div>
         <div class="ad-foot"><span class="grow"></span><button type="button" class="btn" data-act="close">Cancel</button>
         <button type="button" class="btn primary" data-act="load">${icon('music', 'sm')}Load a song…</button></div>`;
@@ -110,14 +110,14 @@ export class AutoShowDialog {
     this._an = an;
     const sel = this.sel == null ? null : an.sections.find((s) => Math.abs(s.t - this.sel) < 1e-3) || null;
     if (!sel) this.sel = null;
-    const n = this.d.autoTrackCount();
+    const n = this.d.autoTrackCount(), rig = this.d.sides();
     this.root.innerHTML = `${head}<div class="ad-body">
       <canvas class="ad-energy" data-role="energy" height="${BARS_H + STRIP_H}" aria-label="The song's energy per bar with its sections; under it the sweeps and the sounds on one side"></canvas>
       <div class="ad-secs" role="group" aria-label="Sections: click one to change it">${an.sections.map((s) => `<button type="button" class="ad-sec${s.edited ? ' edited' : ''}" data-sec="${s.t}" aria-pressed="${String(sel === s)}" style="--k:var(${KIND_VAR[s.kind]})" title="${esc(s.name)}: ${fmtTime(s.t, false)}–${fmtTime(s.end, false)}${s.mood ? ` · ${MOOD_NAMES[s.mood]}` : ''}${s.repeat ? ' · a repeat' : ''}${s.edited ? ' · changed by you' : ''}. Click to change it.">${esc(s.name)}</button>`).join('')}</div>
       ${sel ? this._editor(sel) : ''}
       <p class="ad-p muted small">${summary(an)}${an.sections.some((s) => s.edited) ? ' <button type="button" class="ad-link" data-act="reset-map">Undo all section changes</button>' : ''}</p>
       <div data-role="form"></div>
-      <div class="tip">${icon('help', 'sm')}<div>${this.d.projectors() > 1 && this.d.getSettings().alternate ? (this.d.bySide?.() ? 'Adds <b>Auto Left</b> and <b>Auto Right</b> laser tracks (the projectors on each side of the stage) at the top of the timeline. They play' : 'Adds <b>Auto A</b> and <b>Auto B</b> laser tracks (odd and even projectors) at the top of the timeline. They play') : 'Adds an <b>Auto</b> laser track at the top of the timeline. It plays'} over your other laser tracks, and every cue can be edited.${n ? ` <b>Replaces the ${n === 1 ? 'earlier Auto track' : `${n} earlier Auto tracks`}</b> (and any edits to ${n === 1 ? 'it' : 'them'}).` : ''} Ctrl+Z undoes it.</div></div>
+      <div class="tip">${icon('help', 'sm')}<div>Writes ordinary clips onto a laser track called <b>Auto</b>${rig.sides && this.d.getSettings().alternate ? `, and onto <b>${rig.apart ? 'Auto left' : 'Auto odd'}</b> and <b>${rig.apart ? 'Auto right' : 'Auto even'}</b> above it where ${rig.apart ? 'the lasers at the sides' : 'every other laser'} should do something else` : ''}. They play over your other laser tracks, and you can change every one of them.${n ? ` <b>Replaces the ${n === 1 ? 'earlier Auto track' : `${n} earlier Auto tracks`}</b> (and any edits to ${n === 1 ? 'it' : 'them'}).` : ''} Ctrl+Z undoes it.</div></div>
       </div>
       <div class="ad-foot"><span class="grow"></span><button type="button" class="btn" data-act="close">Cancel</button>
       <button type="button" class="btn primary" data-act="generate">${icon('sparkles', 'sm')}${n ? 'Generate a new take' : 'Generate'}</button></div>`;
@@ -218,13 +218,12 @@ function summary(an) {
   const n = (k) => an.sections.filter((s) => s.kind === k).length;
   const plural = (c, w) => `${c} ${w}${c === 1 ? '' : 's'}`;
   const parts = [plural(an.sections.length, 'section')];
-  if (n('drop')) parts.push(`${plural(n('drop'), 'drop')}${(an.drops || []).length ? ' (▲ where the bass hits)' : ''}`);
+  if (n('drop')) parts.push(`${plural(n('drop'), 'drop')}${(an.drops || []).length ? ' (▲)' : ''}`);
   if (n('build')) parts.push(plural(n('build'), 'build'));
   const head = `${parts.join(' · ')} · ${an.bars.length} bars at ${Math.round(an.bpm * 100) / 100} BPM · ${fmtTime(an.duration, false)}.`;
-  const grid = an.phase ? ` The drops land ${plural(an.phase, 'beat')} after the top bar's downbeat, so the sections follow the drops.` : '';
   const heard = [];
-  if (an.sweeps?.length) heard.push(`${plural(an.sweeps.length, 'sweep')} (the line: up = brighter)`);
-  if (an.sides?.length) heard.push(`${plural(an.sides.length, 'sound')} on one side (the ticks: upper = left, lower = right)`);
-  const strip = heard.length ? ` Under the bars: ${heard.join(' and ')}.` : '';
-  return `${head}${grid}${strip} Sections come from how the sound changes; hover one for its mood, click it to change it. If the bars look twice too long or too short, use ÷2 / ×2 next to the BPM in the top bar.`;
+  if (an.sweeps?.length) heard.push('the line shows sweeps (up = brighter)');
+  if (an.sides?.length) heard.push('the ticks are sounds on one side (upper = left)');
+  const strip = heard.length ? ` Under the bars, ${heard.join(' and ')}.` : '';
+  return `${head}${strip} <b>Click a section to change what it is.</b> Bars twice too long or too short? Use ÷2 / ×2 next to the BPM.`;
 }

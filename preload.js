@@ -1,8 +1,10 @@
 // Secure bridge between the renderer and the main process: DMX I/O
-// (window.dmxBridge) and the app itself — version, updates (window.appBridge).
+// (window.dmxBridge), the app itself — version, updates (window.appBridge) —,
+// show files and songs on disk (window.showBridge, see show-files.js) and the file
+// a show is recorded into (window.videoBridge, see video-file.js).
 'use strict';
 
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('dmxBridge', {
   /** Push the latest universe buffers for hardware output. */
@@ -34,4 +36,57 @@ contextBridge.exposeInMainWorld('appBridge', {
 
   /** The window's background colour (follows the theme). */
   setBackground: (hex) => ipcRenderer.send('app:background', hex),
+});
+
+// The video file being written. Answers: what it did, { cancelled } or { error: 'why' }.
+contextBridge.exposeInMainWorld('videoBridge', {
+  /** Ask where the video goes ({ name, ext }) and start the file: { name }. */
+  begin: (video) => ipcRenderer.invoke('video:begin', video),
+  /** The next piece of it (an ArrayBuffer). */
+  write: (piece) => ipcRenderer.invoke('video:write', piece),
+  /** Done: { keep: true } finishes the file ({ name, bytes }), else it is thrown away. */
+  end: (how) => ipcRenderer.invoke('video:end', how),
+  /** Show the last video in its folder. */
+  show: () => ipcRenderer.send('video:show'),
+});
+
+// Where a picked or dropped file is on disk ('' when it isn't a real file). Only
+// a File from the user has a path, so the page can't make one up.
+const pathOf = (file) => { try { return webUtils.getPathForFile(file); } catch { return ''; } };
+
+// Every call answers with what it did, { cancelled }, or { error: 'why' }.
+contextBridge.exposeInMainWorld('showBridge', {
+  /** Ask for a show file: { path, name, text }. */
+  open: () => ipcRenderer.invoke('show:open'),
+  /** Open one of the recent shows: { path, name, text }. */
+  openPath: (path) => ipcRenderer.invoke('show:open-path', path),
+  /** Save { path (null = ask where), name, text, song }: { path, name }. */
+  save: (show) => ipcRenderer.invoke('show:save', show),
+  /** A show was opened and works: put it at the top of the recent list. */
+  opened: (show) => ipcRenderer.invoke('show:opened', show),
+  /** [{ path, name, at, song, missing }], newest first. */
+  recent: () => ipcRenderer.invoke('show:recent'),
+  forget: (path) => ipcRenderer.invoke('show:forget', path),
+
+  /** Keep a safety copy of a show with unsaved changes ({ name, path, text }), or drop it. */
+  keepCopy: (copy) => ipcRenderer.invoke('show:copy', copy),
+  dropCopy: () => ipcRenderer.invoke('show:drop-copy'),
+  /** Unsaved work a crashed run left behind: { name, path, at, text } or null. */
+  findLost: () => ipcRenderer.invoke('show:find-lost'),
+  dropLost: () => ipcRenderer.invoke('show:drop-lost'),
+
+  /** Tell the window whether closing it would lose something. */
+  setState: (state) => ipcRenderer.send('show:state', state),
+  /** The window is about to close: finish what is being typed (and say so with setState). */
+  onSettle: (callback) => ipcRenderer.on('show:settle', () => { callback(); ipcRenderer.send('show:settled'); }),
+  /** The user chose "Save" while closing: save, then answer savedNow(true / false). */
+  onSaveNow: (callback) => ipcRenderer.on('show:save-now', () => { ipcRenderer.send('show:save-heard'); callback(); }),
+  savedNow: (ok) => ipcRenderer.send('show:saved-now', ok),
+
+  /** Open a show file dropped on the window (a File): { path, name, text }. */
+  openDropped: (file) => ipcRenderer.invoke('show:open-dropped', pathOf(file)),
+  /** Remember where the song in this File lives, so its shows can load it again. */
+  rememberSong: (file, duration) => ipcRenderer.invoke('song:remember', { path: pathOf(file), name: file.name, duration }),
+  /** A show's song { name, duration, show (the show file) }: { path, name, data } or { missing }. */
+  readSong: (song) => ipcRenderer.invoke('song:read', song),
 });

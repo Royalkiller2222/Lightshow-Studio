@@ -16,6 +16,14 @@ export const PRESET_PALETTES = [
   { id: 'club', name: 'Club RGB', colors: [[1, 0, 0], [0, 1, 0.1], [0.05, 0.2, 1], [1, 0, 1]] },
 ];
 
+/** One-click colours: what RGB lasers make well. */
+export const LASER_COLORS = [
+  { name: 'Red', c: [1, 0.05, 0.05] }, { name: 'Orange', c: [1, 0.38, 0.04] }, { name: 'Yellow', c: [1, 0.85, 0.1] },
+  { name: 'Green', c: [0.12, 1, 0.2] }, { name: 'Mint', c: [0.15, 1, 0.65] }, { name: 'Cyan', c: [0.1, 0.85, 1] },
+  { name: 'Blue', c: [0.12, 0.35, 1] }, { name: 'Purple', c: [0.55, 0.2, 1] }, { name: 'Pink', c: [1, 0.2, 0.75] },
+  { name: 'White', c: [1, 1, 1] },
+];
+
 /** A fresh copy of the preset palettes (new shows start with these). */
 export function defaultPalettes() { return structuredClone(PRESET_PALETTES); }
 

@@ -1,33 +1,38 @@
-// The welcome screen: the first thing a new user sees. Pick how to start (the
-// demo show, an empty venue, or a show file) and how much interface to see
-// (Simple or Pro), and optionally take the short tour. It shows once on first
-// run and can be reopened from Help or Ctrl+K. Picking an option here only
-// calls back into the app — the app decides how to load the show.
+// The start screen: what you see when the app opens. The big card is the
+// shortest way to a laser show — pick a song, the app does the rest. Under it:
+// carry on with a recent show, the demo, an empty venue, or a show file; and how
+// much of the interface to see (Simple is chosen on the very first run). Picking
+// something here only calls back into the app, which does the work. It can be
+// switched off in Settings and reopened from Help or Ctrl+K.
 
 import { icon } from './icons.js';
 import { logoSvg } from './logo.js';
 import { esc } from './dom.js';
 
 const STARTS = [
-  { id: 'demo', icon: 'play', title: 'Demo show', sub: 'Moving heads and a laser, already programmed. Look around, then change things.' },
-  { id: 'empty', icon: 'build', title: 'Empty venue', sub: 'A bare room and an empty timeline. Add your own fixtures and cues.' },
-  { id: 'open', icon: 'open', title: 'Open a show…', sub: 'Carry on with a show you saved earlier (.json).' },
+  { id: 'demo', icon: 'play', title: 'Watch the demo', sub: 'A finished show, playing. Look around, then change things.' },
+  { id: 'empty', icon: 'build', title: 'Start empty', sub: 'A bare room and an empty timeline. Build it all yourself.' },
+  { id: 'open', icon: 'open', title: 'Open a show…', sub: 'A show file you saved, or one someone sent you.' },
 ];
 
 const MODES = [
-  { id: 'simple', title: 'Simple', sub: 'Just the essentials. Best if you are new to lighting software.' },
-  { id: 'pro', title: 'Pro', sub: 'Every control, with the advanced ones tucked under “More”.' },
+  { id: 'simple', title: 'Simple', sub: 'Just what you need. Best if this is new to you.' },
+  { id: 'pro', title: 'Pro', sub: 'Everything: keyframes, DMX, every control.' },
 ];
 
 export class Welcome {
   /**
    * deps: shell (Simple/Pro),
-   *       onStart(id: 'demo'|'empty'|'open', { tour: boolean }) — called after the screen closes
+   *       onStart(id: 'song' | 'demo' | 'empty' | 'open' | 'tour' | 'guide'),
+   *       recent(): Promise of [{ path, name, at, missing }], onRecent(path),
+   *       onClose(): closed without choosing
    */
-  constructor({ shell, onStart }) {
+  constructor({ shell, onStart, recent, onRecent, onClose = null }) {
     this.shell = shell;
     this.onStart = onStart;
-    this.firstRun = false;
+    this.recent = recent;
+    this.onRecent = onRecent;
+    this.onClose = onClose;
 
     this.back = document.createElement('div');
     this.back.className = 'wl-back';
@@ -37,29 +42,35 @@ export class Welcome {
         <div class="wl-head">
           ${logoSvg({ id: 'wlmark', cls: 'wl-mark' })}
           <div>
-            <h1 id="wl-title">Welcome to Lightshow Studio</h1>
-            <p>Design laser and lighting shows in 3D, program them to music, then perform them live.</p>
+            <h1 id="wl-title">Lightshow Studio</h1>
+            <p>Laser shows that move with your music.</p>
           </div>
           <button type="button" class="btn ghost icon wl-x" data-act="close" title="Close (Esc)" aria-label="Close">${icon('x')}</button>
         </div>
-        <div class="wl-label">How do you want to start?</div>
+        <button type="button" class="wl-song" data-start="song">
+          <span class="wl-ico">${icon('music')}</span>
+          <span class="wl-txt"><span class="wl-t">Make a show from a song</span>
+            <span class="wl-s">Pick a song you like. The app listens to it, finds its beat, builds and drops, and programs the lasers to it. You can change everything afterwards.</span></span>
+          <span class="btn primary">Choose a song…</span>
+        </button>
+        <div class="wl-recent" data-role="recent" hidden></div>
         <div class="wl-starts">${STARTS.map((s) => `
           <button type="button" class="wl-card" data-start="${s.id}">
             <span class="wl-ico">${icon(s.icon)}</span>
-            <span class="wl-t">${esc(s.title)}</span>
-            <span class="wl-s">${esc(s.sub)}</span>
-          </button>`).join('')}
-        </div>
-        <div class="wl-label">How much do you want to see? <span class="muted">You can switch any time in the top bar.</span></div>
-        <div class="wl-modes" role="radiogroup" aria-label="Interface detail">${MODES.map((m) => `
-          <button type="button" class="wl-mode" role="radio" data-mode="${m.id}">
-            <span class="wl-radio"></span>
-            <span><span class="wl-t">${esc(m.title)}</span><span class="wl-s">${esc(m.sub)}</span></span>
+            <span class="wl-txt"><span class="wl-t">${esc(s.title)}</span><span class="wl-s">${esc(s.sub)}</span></span>
           </button>`).join('')}
         </div>
         <div class="wl-foot">
-          <label class="wl-tour"><input type="checkbox" class="switch" data-role="tour" /> Show me around (a 5-step tour)</label>
-          <span class="wl-note muted small" data-role="note"></span>
+          <div class="wl-modes" role="radiogroup" aria-label="How much of the interface to show">${MODES.map((m) => `
+            <button type="button" class="wl-mode" role="radio" data-mode="${m.id}">
+              <span class="wl-radio"></span>
+              <span><span class="wl-t">${esc(m.title)}</span><span class="wl-s">${esc(m.sub)}</span></span>
+            </button>`).join('')}
+          </div>
+          <div class="wl-links">
+            <button type="button" class="btn ghost sm" data-start="tour">${icon('pointer', 'sm')}Show me around</button>
+            <button type="button" class="btn ghost sm" data-start="guide">${icon('book', 'sm')}User guide</button>
+          </div>
         </div>
       </div>`;
     document.body.appendChild(this.back);
@@ -69,10 +80,14 @@ export class Welcome {
       if (e.target === this.back || e.target.closest('[data-act="close"]')) { this.close(); return; }
       const mode = e.target.closest('[data-mode]');
       if (mode) { this.shell.setPro(mode.dataset.mode === 'pro'); this._syncMode(); return; }
+      const rec = e.target.closest('[data-recent]');
+      if (rec) { this.onRecent(rec.dataset.recent); return; } // (goes when the show is on screen: it may not open)
       const start = e.target.closest('[data-start]');
       if (start) this._choose(start.dataset.start);
     });
     this._key = (e) => {
+      const at = document.activeElement;
+      if (at && at !== document.body && !this.back.contains(at)) return; // another window is on top of this one
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.close(); }
       else if (e.key === 'Tab') this._trapTab(e);
     };
@@ -80,38 +95,39 @@ export class Welcome {
 
   get isOpen() { return !this.back.hidden; }
 
-  /**
-   * firstRun: the tour box starts ticked, and closing the screen keeps the
-   * demo that's already loaded. Later opens warn that the show is replaced.
-   */
-  open({ firstRun = false, dirty = false } = {}) {
-    this.firstRun = firstRun;
-    this.$('[data-role="tour"]').checked = firstRun;
-    this.$('[data-role="note"]').textContent = firstRun
-      ? ''
-      : (dirty ? 'Demo and Empty replace the current show — Ctrl+Z brings it back.' : 'Demo and Empty replace the current show.');
-    // Demo is the first-run default; on a later open, closing keeps what you have.
-    this.$('[data-act="close"]').title = firstRun ? 'Start with the demo (Esc)' : 'Close (Esc)';
+  async open() {
     this._syncMode();
     this.back.hidden = false;
     window.addEventListener('keydown', this._key, true);
-    this.$('[data-start="demo"]').focus({ preventScroll: true });
+    this.$('[data-start="song"]').focus({ preventScroll: true });
+    const box = this.$('[data-role="recent"]');
+    const list = (await this.recent?.()) || [];
+    box.hidden = !list.length;
+    box.innerHTML = list.length ? `<span class="wl-label">Carry on with</span>${list.slice(0, 5).map((r) => `
+      <button type="button" class="wl-rec" data-recent="${esc(r.path)}" ${r.missing ? 'disabled' : ''} title="${esc(r.path)}${r.missing ? ' — not there any more' : ''}">
+        <span class="nm">${esc(r.name)}</span><span class="muted">${r.missing ? 'not found' : esc(day(r.at))}</span></button>`).join('')}` : '';
   }
 
+  /** Closed without choosing: what's on screen stays. */
   close() {
     if (this.back.hidden) return;
+    this._hide();
+    this.onClose?.();
+  }
+
+  /** Gone, because something was picked. */
+  hide() { if (!this.back.hidden) this._hide(); }
+
+  _hide() {
     this.back.hidden = true;
     window.removeEventListener('keydown', this._key, true);
-    // Closing the first-run screen = "just let me in": keep the demo, still
-    // honour the tour box.
-    if (this.firstRun) this.onStart('demo', { tour: this.$('[data-role="tour"]').checked, keep: true });
   }
 
   _choose(id) {
-    const tour = this.$('[data-role="tour"]').checked;
-    this.firstRun = false; // so close() doesn't also start the demo
-    this.close();
-    this.onStart(id, { tour });
+    // The song and file pickers and the guide open on top of this screen. It goes
+    // once a file is picked (the app closes it), so cancelling comes back here.
+    if (!['song', 'open', 'guide'].includes(id)) this._hide();
+    this.onStart(id);
   }
 
   _syncMode() {
@@ -126,4 +142,14 @@ export class Welcome {
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   }
+}
+
+/** "today", "yesterday", "Monday" or a date. */
+function day(at) {
+  const d = new Date(at), now = new Date();
+  const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+  if (days <= 0) return `today, ${d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`;
+  if (days === 1) return 'yesterday';
+  if (days < 7) return d.toLocaleDateString(undefined, { weekday: 'long' });
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
 }

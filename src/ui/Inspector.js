@@ -29,7 +29,7 @@ export class Inspector {
   constructor(root, deps) {
     this.root = root;
     this.d = deps;
-    this.target = null; // { kind: 'fixture', fx } | { kind: 'cue', cue } | null
+    this.target = null; // { kind: 'fixture', fx } | { kind: 'cue', cue, others } | null
     this._sig = '';
     this._v = new THREE.Vector3();
 
@@ -53,6 +53,8 @@ export class Inspector {
 
   /** Show a target (or the workspace default when null). */
   show(target) {
+    // finish the field being typed in first: it belongs to what was shown until now
+    if (this.body.contains(document.activeElement)) document.activeElement.blur();
     this.target = target;
     this._sig = '';
     this._render();
@@ -64,7 +66,7 @@ export class Inspector {
   _signature() {
     const t = this.target;
     const d = this.d;
-    if (t?.kind === 'cue') return `cue:${t.cue.id}`;
+    if (t?.kind === 'cue') return `cue:${t.cue.id}|${(t.others || []).map((c) => c.id)}|${d.shell.pro}`;
     if (t?.kind === 'track') {
       const tr = t.track;
       const n = d.engine.cues.filter((c) => c.track === tr.id).length;
@@ -91,12 +93,21 @@ export class Inspector {
     const sig = this._signature();
     if (sig === this._sig) return;
     this._sig = sig;
+    // the fields are made anew: put the cursor back into the one it was in
+    const el = this.body.contains(document.activeElement) ? document.activeElement : null;
+    const at = el && Object.entries(el.dataset).find(([k]) => ['fx', 'trk', 'mk', 'room', 'show'].includes(k));
+    this._draw();
+    const again = at && this.body.querySelector(`[data-${at[0]}="${at[1]}"]${at[0] === 'trk' && el.dataset.proj ? `[data-proj="${el.dataset.proj}"]` : ''}`);
+    if (again && again !== document.activeElement) { again.focus({ preventScroll: true }); if (again.type === 'number' || again.type === 'text') again.select(); }
+  }
+
+  _draw() {
     const t = this.target;
     if (t?.kind === 'cue') {
       if (this.d.cueInspector.el.parentNode !== this.body) {
         this.body.replaceChildren(this.d.cueInspector.el);
       }
-      this.d.cueInspector.show(t.cue);
+      this.d.cueInspector.show(t.cue, t.others);
       return;
     }
     this.d.cueInspector.show(null);
@@ -128,14 +139,14 @@ export class Inspector {
     const clash = d.patch.collisions()[idx];
     const twin = fx.mirror;
     const num = (key, label, title) => `<label title="${title}"><span>${label}</span><input type="number" step="0.5" data-fx="${key}" aria-label="${title}" /></label>`;
-    const angle = (key, label) => `<label class="prop"><span class="name">${label}</span><span class="ctl"><input type="number" step="45" data-fx="${key}" style="width:80px" /><span class="muted small">degrees</span></span></label>`;
+    const angle = (key, label) => `<label class="prop"><span class="name">${label}</span><span class="ctl"><input type="number" step="5" data-fx="${key}" style="width:80px" /><span class="muted small">degrees</span></span></label>`;
     const end = e.startAddress + e.channelCount - 1;
 
     const dmx = e.channelCount === 0
       ? '<p class="muted small" style="margin:0">A prop — it takes no DMX channels.</p>'
-      : `<label class="prop"><span class="name">Universe</span><span class="ctl"><input type="number" min="1" data-fx="universe" value="${e.universe}" style="width:80px" /></span></label>
-         <label class="prop"><span class="name">Start address</span><span class="ctl"><input type="number" min="1" max="512" data-fx="address" value="${e.startAddress}" style="width:80px" /></span></label>
-         <div class="prop"><span class="name">Channels</span><span class="ctl muted">${e.startAddress}–${end} · ${e.channelCount} ch</span></div>
+      : `<label class="prop"><span class="name">Universe</span><span class="ctl"><input type="number" min="1" data-fx="universe" value="${esc(e.universe)}" style="width:80px" /></span></label>
+         <label class="prop"><span class="name">Start address</span><span class="ctl"><input type="number" min="1" max="512" data-fx="address" value="${esc(e.startAddress)}" style="width:80px" /></span></label>
+         <div class="prop"><span class="name">Channels</span><span class="ctl muted">${esc(e.startAddress)}–${esc(end)} · ${e.channelCount} ch</span></div>
          <div class="prop"><span class="name">Profile</span><span class="ctl muted small">${esc(e.profileName)}</span></div>
          ${clash ? `<p class="warn-text small" style="display:flex;gap:6px;margin:4px 0 0">${icon('warning', 'sm')}Shares channels with another fixture.</p>` : ''}`;
 
@@ -157,7 +168,9 @@ export class Inspector {
       </div>
       <div class="sec">
         ${angle('ry', 'Facing')}
-        ${more('fixture-rotation', angle('rx', 'Tilt') + angle('rz', 'Roll'), 'More rotation')}
+        ${angle('rx', 'Tilt')}
+        ${more('fixture-rotation', angle('rz', 'Roll'), 'More rotation')}
+        ${fx.laser ? '<p class="muted small" style="margin:4px 0 0">The test picture in the room shows where this laser points and how far it reaches.</p>' : ''}
       </div>
       <div class="sec">
         <div class="sec-title">Mirror</div>
@@ -186,11 +199,11 @@ export class Inspector {
       <div class="sec">
         <div class="sec-title">Laser output<span class="grow"></span><button type="button" class="btn sm ghost" data-act="lo-reset" title="Back to full size, centred, no flip, full brightness">Reset</button></div>
         ${range('size', 'Size', 0, 2, 0.01, f2, 'Scales everything this projector draws')}
-        ${range('limit', 'Brightness limit', 0, 1, 0.01, pct, 'The brightest this projector ever gets: cues and the brightness master scale below it')}
+        ${range('limit', 'Brightness limit', 0, 1, 0.01, pct, 'The brightest this projector ever gets: clips and the brightness master stay below it')}
         ${flip('flipX', 'Flip left–right', 'Mirror what this projector draws (a mirrored pair starts with one flipped)')}
         ${flip('flipY', 'Flip up–down', 'Turn what this projector draws upside down (for an upside-down mount)')}
-        ${more('laser-output', range('posX', 'Position X', -1, 1, 0.01, f2, 'Shift everything this projector draws left / right') + range('posY', 'Position Y', -1, 1, 0.01, f2, 'Shift everything this projector draws up / down'), 'More output')}
-        <p class="muted small" style="margin:4px 0 0">Applies to every laser cue this projector plays. Choose which laser tracks play on it in each track's settings.</p>
+        ${more('laser-output', range('posX', 'Left / right', -1, 1, 0.01, f2, 'Shift everything this projector draws sideways') + range('posY', 'Up / down', -1, 1, 0.01, f2, 'Shift everything this projector draws up or down'), 'More output')}
+        <p class="muted small" style="margin:4px 0 0">Applies to every clip this projector plays. Choose which laser tracks play on it in each track's settings.</p>
       </div>`;
   }
 
@@ -254,7 +267,7 @@ export class Inspector {
         ${laser ? this._targetHtml(tr) : `<label class="prop"><span class="name">Fixtures</span><span class="ctl"><select data-trk="group">${groups}</select></span></label>`}
         <label class="prop"><span class="name">Mute</span><span class="ctl"><input type="checkbox" class="switch" data-trk="mute" ${tr.mute ? 'checked' : ''} /></span></label>
         <label class="prop"><span class="name">Solo</span><span class="ctl"><input type="checkbox" class="switch" data-trk="solo" ${tr.solo ? 'checked' : ''} /><span class="muted small">play only soloed tracks</span></span></label>
-        <div class="prop"><span class="name">Cues</span><span class="ctl">${n}</span></div>
+        <div class="prop"><span class="name">Clips</span><span class="ctl">${n}</span></div>
       </div>
       <div class="sec">
         <div class="sec-title">Order</div>
@@ -262,9 +275,9 @@ export class Inspector {
           <button type="button" class="btn sm" data-act="trk-up" ${i === 0 ? 'disabled' : ''}>${icon('up', 'sm')}Move up</button>
           <button type="button" class="btn sm" data-act="trk-down" ${i === d.engine.tracks.length - 1 ? 'disabled' : ''}>${icon('down', 'sm')}Move down</button>
         </div>
-        <p class="muted small" style="margin:6px 0 0">${laser ? 'When two laser cues overlap, the higher track is the one you see.' : 'Where tracks drive the same fixtures, the higher track wins colour and position; brightness takes the brightest.'}</p>
+        <p class="muted small" style="margin:6px 0 0">${laser ? 'When two laser clips overlap, the higher track is the one you see.' : 'Where tracks drive the same fixtures, the higher track wins colour and position; brightness takes the brightest.'}</p>
       </div>
-      <div class="ifoot"><button type="button" class="btn danger" data-act="trk-delete">${icon('trash', 'sm')}Delete track${n ? ` and its ${n} cue${n === 1 ? '' : 's'}` : ''}</button></div>`;
+      <div class="ifoot"><button type="button" class="btn danger" data-act="trk-delete">${icon('trash', 'sm')}Delete track${n ? ` and its ${n} clip${n === 1 ? '' : 's'}` : ''}</button></div>`;
   }
 
   /** Which projectors a laser track plays on: all of them, or a chosen few. */
@@ -302,7 +315,7 @@ export class Inspector {
         <label class="prop pro"><span class="name">Exact time</span><span class="ctl"><input type="number" step="0.01" min="0" data-mk="t" value="${r2(m.t)}" style="width:90px" /><span class="muted small">seconds</span></span></label>
         <div style="margin-top:8px"><button type="button" class="btn sm" data-act="mk-go">${icon('play', 'sm')}Go to marker</button></div>
       </div>
-      <div class="tip">${icon('help', 'sm')}<div>Markers name the sections of your song (Intro, Drop…). Drag them on the ruler; double-click the ruler to add one. In the Live workspace they'll become pads.</div></div>
+      <div class="tip">${icon('help', 'sm')}<div>Markers name the sections of your song (Intro, Drop…). Drag them on the ruler; double-click the ruler to add one. In Live they are the pads you jump between.</div></div>
       <div class="ifoot"><button type="button" class="btn danger" data-act="mk-delete">${icon('trash', 'sm')}Delete marker</button></div>`;
   }
 
@@ -356,10 +369,14 @@ export class Inspector {
       <div class="sec">
         <div class="sec-title">Timeline</div>
         <div class="prop"><span class="name">Tracks</span><span class="ctl">${d.engine.tracks.length}</span></div>
-        <div class="prop"><span class="name">Laser cues</span><span class="ctl">${laser}</span></div>
+        <div class="prop"><span class="name">Laser clips</span><span class="ctl">${laser}</span></div>
         <div class="prop"><span class="name">Looks</span><span class="ctl">${fixture}</span></div>
         <div class="prop"><span class="name">Markers</span><span class="ctl">${d.engine.markers.length}</span></div>
       </div>
+      ${d.onVideo ? `<div class="sec">
+        <div class="sec-title">Share</div>
+        <button type="button" class="btn sm" data-act="video" title="Record the show with its song into a video anyone can watch">${icon('video', 'sm')}Save as a video…</button>
+      </div>` : ''}
       <div class="tip">${icon('help', 'sm')}<div>Drag a laser pattern or an effect from the library onto a track (or below the tracks to start a new one), then click the clip to edit it here. Click a track's name to edit the track.</div></div>`;
   }
 
@@ -388,6 +405,7 @@ export class Inspector {
       this.d.onCommit();
       this.refresh();
     } else if (act === 'load-song') this.d.onLoadSong();
+    else if (act === 'video') this.d.onVideo();
   }
 
   _onChange(e) {
@@ -397,7 +415,7 @@ export class Inspector {
       const v = (k) => parseFloat(this.body.querySelector(`[data-room="${k}"]`).value);
       const w = v('w'), dd = v('d'), h = v('h');
       if ([w, dd, h].every((x) => Number.isFinite(x) && x >= 3)) d.onRoomChange(w, dd, h);
-      this.refresh();
+      this._sig = '';
       return;
     }
     if (el.dataset.trk && this.target?.track) {
@@ -414,8 +432,7 @@ export class Inspector {
         if (el.checked) set.add(projs[+el.dataset.proj]); else set.delete(projs[+el.dataset.proj]);
         tr.target = projs.filter((x) => set.has(x));
       }
-      d.onTrackChange(tr);
-      this._render();
+      d.onTrackChange(tr); // (drawn again in the next frame: Tab has to reach the next field first)
       return;
     }
     if (el.dataset.mk && this.target?.marker) {
@@ -423,13 +440,12 @@ export class Inspector {
       if (el.dataset.mk === 'name') { const v = el.value.trim(); if (v) m.name = v; }
       else { const v = parseFloat(el.value); if (Number.isFinite(v) && v >= 0) m.t = v; }
       d.onMarkerChange(m);
-      this._render();
       return;
     }
     if (el.dataset.show === 'offset') {
       const off = parseFloat(el.value);
       if (Number.isFinite(off) && off >= 0) { d.transport.beatOffset = off; d.transport.byHand = true; d.onCommit(); }
-      this.refresh();
+      this._sig = '';
       return;
     }
     if (el.dataset.lo) { this._onOutput(el, true); return; }
@@ -439,7 +455,7 @@ export class Inspector {
     const idx = d.patch.entries.findIndex((x) => x.fixture === fx);
     if (k === 'label') {
       const name = el.value.trim();
-      if (name) d.patch.rename(idx, name);
+      if (name) { d.patch.rename(idx, name); d.onRenamed(fx); }
       else el.value = d.patch.entries[idx].label;
     } else if (k === 'universe' || k === 'address') {
       d.patch.repatch(idx, k === 'universe' ? { universe: parseInt(el.value, 10) } : { startAddress: parseInt(el.value, 10) });
@@ -447,7 +463,6 @@ export class Inspector {
       this._applyTransform(fx);
     }
     d.onCommit();
-    this._render();
   }
 
   /** Per-frame: live fixture transform; re-render when the shown data changed. */

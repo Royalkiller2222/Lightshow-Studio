@@ -5,8 +5,42 @@ on purpose. See DESIGN_DECISIONS.md for why things were built the way they were.
 
 ## Where we are right now
 
-**Just finished: the UI remake** (user-approved Oct 2026 — "user friendly and
-simple, with advanced things; pros and beginner friendly"). Each stage ships as
+**Just finished: v0.19.0, "pick a song, get a laser show"** (Dec 2026). The user asked for
+"an intuitive, easy for beginners, lightshow maker primarily for lasers that play to
+music" and left the choices to us: review everything, make the core app better.
+
+- **From a song to a show:** a start screen with one big button; a ready-made laser rig
+  (1–6 projectors); a bar for trying moods, energy and takes while it plays.
+- **Lasers that look like lasers:** sheets, solid beams, traces and drifting smoke, seen
+  from the audience; our own bloom. Six new beam patterns; patterns that move (**Flow**).
+- **Move with the music:** ten one-click moves on the beat, instead of keyframes (which
+  are Pro now). Fades on every clip.
+- **Auto rewritten:** restraint first, moves instead of curves, colours per section; it
+  follows live bands and songs in three. Live Auto runs the loaded song's own show, and
+  finds the beat by ear for a microphone or line-in.
+- **A timeline like in a music program:** clips in colour with pictures, multi-select,
+  copy / paste / split / loop / fade handles / right-click menus, hidden clips striped.
+- **Save as a video:** drawn picture by picture (WebCodecs), our own MP4 writer.
+- **Nobody loses work:** real files, Save as, recent shows, a question before changes go, a
+  safety copy after a crash, songs that load with their show.
+- **A demo with its own song,** both written in code.
+- **DMX:** several universes work (packets were overwriting each other, sACN sequence per
+  universe), a true 40 Hz, and the show runs on while minimised.
+- **Also:** views and full screen, search in everyday words, sharpness for slow computers,
+  sound delay for Bluetooth, one word for each thing, a rewritten guide with pictures a
+  script can retake (`tools/guide-shots.mjs`), and real tests (`npm test`).
+
+**Good next steps** (nothing promised to the user yet):
+- **Real lasers.** Laser clips are still drawn on the screen only. An Ether Dream or
+  Helios DAC (or ILDA files out) would make this a real laser tool. Needs hardware to test
+  with, and safety first (scan-fail, beam zones, an emergency stop).
+- **More songs** for Auto as the user adds them, and Live Auto with a real microphone in a
+  real room.
+- **A crowd** in the 3D room, to give it scale.
+
+### Before that: the UI remake
+(User-approved Oct 2026 — "user friendly and
+simple, with advanced things; pros and beginner friendly".) Each stage ships as
 a GitHub Release with an installer. Design choices: DESIGN_DECISIONS "The
 interface".
 
@@ -125,12 +159,11 @@ Effect" parameters**. Fixture cues stay for hybrid shows.
   colours), the start-up welcome switch, Simple/Pro and Reset panels; and
   an in-app updater: a weekly check (and a button) that pops up what's new,
   downloads the installer with progress, checks it and installs on restart.
-- **NEXT:** more songs as the user adds them (other genres will find other
-  misses), then the user's call.
+- **Easy for beginners — ✔ v0.19.0.** See the top of this page.
 
 ### Stage 2 follow-ups (small, pick any)
-- **Waveform mode per parameter** — BEYOND's "effect based on waveform": a
-  parameter driven by an LFO (sine/saw/square, beat-synced) instead of keys.
+- **Waveform mode per parameter** — BEYOND's "effect based on waveform": largely
+  covered by the moves (v0.19.0), which are ready-made LFOs on the beat.
 - **Rotation centre point** — rotate about an offset, not the frame centre.
 - **Per-key easing / bezier handles**; HSV colour interpolation as an option.
 - **Multi-key editing** — box-select, move several keys, copy/paste envelopes
@@ -153,7 +186,7 @@ playback engine. (The old `DemoShow` generator was replaced by `ShowEngine`.)
   spark, podium prop) + type registry + dispose — ✔
 - Fixture groups — ~ (type-based groups in the engine; no user-defined groups UI)
 - GDTF importer — ✗ (deferred; `FixtureProfile` + `registry` are the seam for it)
-- Truss & rigging prefabs — ✗ (a podium prop exists; no truss)
+- Truss & rigging prefabs — ✔ a truss that builds itself (v0.19.0); a podium prop
 
 ### M3 — Audio + timeline + cues — ✔ (mostly)
 - Audio import (Web Audio decode, not FFmpeg) + waveform — ✔
@@ -161,7 +194,7 @@ playback engine. (The old `DemoShow` generator was replaced by `ShowEngine`.)
 - Multi-lane timeline + editable cues (add/drag/resize/inspector) — ✔
 - Playback engine with waveform effect generators + HTP/LTP merge — ✔
 - Frequency-band (bass/mid/high) reactive effects — ✔
-- Cue presets/looks + crossfades — ✗ (a V2 item)
+- Cue presets/looks + crossfades — ✔ looks (v0.5.0), fade in / out (v0.19.0)
 
 ### M4 — More fixture types — ~
 - Lasers — ✔, and now being made first-class (the pivot above)
@@ -171,14 +204,14 @@ playback engine. (The old `DemoShow` generator was replaced by `ShowEngine`.)
 
 ### M5 — Show modes — ~
 - Project file format + load — ✔ (JSON; **no** zip-with-media bundle yet)
-- Autosave — ✗
-- Saved cameras + camera keyframes — ✗ (a camera reset button exists)
-- Fullscreen perform mode — ✗ (remake Stage 4, Live)
+- Autosave — ✔ as a safety copy (v0.19.0); the show's own file only changes on Save
+- Saved cameras + camera keyframes — ✗ (three ready-made views since v0.19.0)
+- Fullscreen perform mode — ✔ (v0.6.0; from every workspace since v0.19.0)
 
 ### M6 — Deliverables & polish — ✗
-- Offline video (MP4) export — ✗
+- Offline video (MP4) export — ✔ v0.19.0
 - Paperwork export (patch sheet, fixture schedule, power) — ✗
-- Beam LODs / quality presets — ✗
+- Beam LODs / quality presets — ✔ automatic sharpness (v0.19.0)
 - Installer + releases — ✔ (NSIS one-click installer; tag → GitHub Actions →
   GitHub Release, since v0.3.0). Code signing — ✗ (needs a certificate).
 
@@ -219,10 +252,10 @@ V2.1. Leans: **(P)** pre-programmed, **(L)** live/busking.
   wheel, CMY/CTO, shutter/strobe; GDTF/MVR import.
 - **V2.7 — Output & I/O.** Multi-universe management, sACN priorities, Enttec USB
   Pro (deferred), paperwork export.
-- **V2.8 — Platform & polish.** Autosave + recent files + **zipped project-with-
+- **V2.8 — Platform & polish.** ~~Autosave + recent files~~ ✔; **zipped project-with-
   media** (embed audio); ~~refactor `app.js`~~ (✔ split into core/ + ui/ in the
-  remake); a real engine/effects test suite; perf pass for pixel tape/matrices;
-  video export; auto-update from GitHub Releases; code signing.
+  remake); ~~a real engine/effects test suite~~ ✔; perf pass for pixel tape/matrices;
+  ~~video export~~ ✔; ~~auto-update from GitHub Releases~~ ✔ v0.18.0; code signing.
 
 ## Deferred on purpose (don't re-propose without reason)
 

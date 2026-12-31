@@ -1,0 +1,5 @@
+# Text files are LF everywhere: here, on GitHub and in the installer, whatever
+# git is set to on the computer (Windows likes to make them CRLF).
+* text=auto eol=lf
+# …but the Windows command prompt stumbles over that
+*.bat text eol=crlf

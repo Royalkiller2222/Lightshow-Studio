@@ -5,8 +5,9 @@
 // the installer runs (main process, updater.js). Your shows are files and
 // aren't touched; an unsaved show gets a "Save it first" step.
 //
-// A weekly check never interrupts a show: while a loaded song plays or the Live
-// workspace is open, the popup waits until playback stops and you leave Live.
+// A weekly check never interrupts a show: while a loaded song plays, the Live
+// workspace is open or a video is being made, the popup waits until that is over.
+// Over the start screen it comes at once: there's no better moment.
 
 import { icon } from './icons.js';
 import { esc, prefs } from './dom.js';
@@ -27,7 +28,7 @@ export function ago(ms) {
 }
 
 export class Updates {
-  /** deps: shell, transport, isDirty(), save() */
+  /** deps: shell, transport, isDirty(), save(), busy() — not a good moment */
   constructor(deps) {
     this.d = deps;
     this.bridge = window.appBridge ?? null;
@@ -39,10 +40,11 @@ export class Updates {
     this.listeners = new Set();
 
     this.back = document.createElement('div');
-    this.back.className = 'cmdk-back';
+    this.back.className = 'cmdk-back over';
     this.back.hidden = true;
     this.root = document.createElement('div');
     this.root.className = 'ad up';
+    this.root.tabIndex = -1; // (a click inside keeps the keyboard here, also over the start screen)
     this.root.setAttribute('role', 'dialog');
     this.root.setAttribute('aria-modal', 'true');
     this.root.setAttribute('aria-label', 'Update available');
@@ -61,9 +63,16 @@ export class Updates {
     this.bridge?.onUpdateProgress((p) => { this.progress = p; this._syncProgress(); });
 
     // the popup that waits for a quiet moment
-    const tryPending = () => { if (this.pending && this._quiet()) { const i = this.pending; this.pending = null; this.open(i); } };
-    deps.transport.onChange(tryPending);
-    deps.shell.onChange(tryPending);
+    deps.transport.onChange(() => this.nudge());
+    deps.shell.onChange(() => this.nudge());
+  }
+
+  /** Something ended: is this the quiet moment a waiting popup needs? */
+  nudge() {
+    if (!this.pending || !this._quiet()) return;
+    const info = this.pending;
+    this.pending = null;
+    this.open(info);
   }
 
   get available() { return !!this.bridge; }
@@ -75,8 +84,8 @@ export class Updates {
   onChange(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   _emit() { for (const fn of this.listeners) fn(); }
 
-  // (the demo loops without a song at start-up — that isn't a show to protect)
-  _quiet() { return !(this.d.transport.playing && this.d.transport.hasAudio) && this.d.shell.workspace !== 'live'; }
+  // (behind the start screen the demo runs without its song — that isn't a show to protect)
+  _quiet() { return !(this.d.transport.playing && this.d.transport.hasAudio) && this.d.shell.workspace !== 'live' && !this.d.busy(); }
 
   /** At start-up: check if the weekly switch is on and a week has passed. */
   startWeekly(delayMs = 8000) {
@@ -208,9 +217,9 @@ export class Updates {
 
   _cancel() { this.bridge.cancelDownload(); }
 
-  _save() {
-    this.d.save();
-    setTimeout(() => this.render(), 300);
+  async _save() {
+    await this.d.save(); // (may ask where, or be cancelled: the popup then still says "unsaved")
+    this.render();
   }
 
   async _install() {

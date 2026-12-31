@@ -3,6 +3,114 @@
 Each `## vX.Y.Z` section below becomes the notes of that version's GitHub
 Release (see `.github/workflows/release.yml`). Newest first.
 
+## v0.19.0 — 2026-12-30
+
+**Pick a song, get a laser show.** The app now opens with one big button:
+choose a song, and a few seconds later a finished laser show plays to it,
+ready for you to change. The lasers look like real laser light in haze, they
+move with the music at the click of a button, and you can save the whole
+thing as a video.
+
+**Install:** download `LightshowStudio-Setup-0.19.0.exe` below and run it, or
+let the app do it (Settings → Check for updates). It updates an existing
+install. Windows may say "Windows protected your PC" (the installer isn't
+code-signed yet); click **More info → Run anyway**.
+
+### From a song to a show
+- **Make a show from a song** on the new start screen: the app finds the beat,
+  the builds and the drops, sets up the lasers and writes the show. You can
+  also drop a song on the window.
+- A bar over the 3D view changes the whole show while it plays: **mood**,
+  **energy**, **how many lasers** (1 to 6), or simply a **new take**.
+- The start screen also has your recent shows, the demo and an empty room.
+- **Auto is rewritten.** It holds back: a beam or two in quiet parts, beams
+  that close in and climb through a build, a moment of darkness, one big hit,
+  and only then the full room. Each part has its colours, and a part that
+  comes back looks like itself again. It keeps better time too, also with
+  live bands and songs in three.
+- What it writes is easy to change: ordinary clips with moves you can click
+  on and off, instead of curves.
+- The window no longer stands still while the app listens to a song.
+- A logo or another pattern you imported gets its moment, in its own colours.
+
+### The lasers
+- **They look real.** Lines become sheets of light with smoke drifting
+  through, points become solid beams, and both end where they hit the wall.
+  The camera stands in the audience, where a laser show is meant to be seen.
+- **Move with the music**: Pulse, Flash, Spin, Sway, Bounce, Breathe, Turn
+  over, Draw, Strobe and Follow the sound. One click each, always on the beat.
+- **Flow**: patterns move by themselves. Waves roll, tunnels turn, fans open
+  and close.
+- **Six new patterns** made of beams: Beam ring, Beam wall, Crossed beams,
+  Twin beams, Single beam and Curtain. 31 in all.
+- **Fade in and Fade out** for every clip.
+- Colours to click right in the inspector.
+- Click a laser in Build and a green frame shows where it points.
+
+### The timeline
+- Clips wear their colour and a small picture of their pattern, so you can
+  read the show without playing it.
+- Select several (drag a box, Ctrl+click, Ctrl+A) and move, copy, cut, paste,
+  duplicate or change them together.
+- **S** cuts a clip in two, **L** plays one part over and over, Alt-drag
+  copies, and right-click shows what you can do.
+- Drag a clip's corner to fade it.
+- A striped clip is one you can't see, because another plays over it.
+- Swap a clip's pattern by dropping another one on it.
+
+### Save as a video
+- Your show with its song as an MP4 (HD, Full HD or 4K), smooth on any
+  computer and exactly in time. Click an empty spot on the timeline, then
+  **Save as a video…**.
+
+### Your work is safe
+- **Save** writes to your file instead of making a new download each time.
+  There's also **Save as**, recent shows, and a question before you lose
+  changes.
+- If the app or the PC goes down, it offers your work back at the next start.
+- **Your song loads with the show**, as long as it's still where it was, or
+  lies next to the show file.
+- Shows from other people are safe to open: nothing in a show file can do
+  anything but be a show.
+
+### Live
+- **Auto with a microphone or line-in finds the beat by ear**, holds back in
+  quiet parts and opens up when the music drops. With a loaded song it plays
+  the show it would have written for it.
+- **F** shows the show over the whole screen, from anywhere in the app.
+
+### Easier to find your way
+- **Search (Ctrl+K) understands plain words**: "make it spin" or "red"
+  changes the lasers you see right now, and questions bring up the guide.
+- **Simple** is really simple now: no keyframes, no DMX, no output settings.
+  Everything is still there in **Pro**.
+- The words are the same everywhere: the things on the timeline are **clips**,
+  and "Pregenerate" is now **Auto show**.
+- The user guide is rewritten, with short answers in **How do I…?**. Click a
+  picture in it to enlarge it.
+- **Build** has a dim work light, so you can see the lights you're placing, and
+  they hang from a truss that builds itself.
+
+### A new demo
+- 77 seconds with its own song: three lasers, four moving heads and cold
+  sparks. Open it, look at how it's made, and change it.
+
+### Settings
+- **Sharpness of the 3D view** keeps it smooth on slower computers.
+- **Lights against the sound** makes up for Bluetooth speakers that play late.
+
+### Real lights over DMX
+- More than one universe works properly now: before, some receivers got
+  mixed-up or missing data.
+- The show keeps running, and the DMX with it, when the window is minimised.
+- New lights get free addresses in the next universe when one is full.
+- The ready-made looks for moving heads aim at the room instead of swinging
+  to the back wall.
+
+### Shows from earlier versions
+- They open as before, with the new light. Their patterns stand still until
+  you turn up **Flow**.
+
 ## v0.18.0 — 2026-11-16
 
 **Settings, themes and updates.** A new **Settings** window (the gear in the

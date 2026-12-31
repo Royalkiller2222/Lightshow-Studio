@@ -1,91 +1,76 @@
 # Your first show
 
-This walk-through takes you from an empty room to a show you can perform.
-You'll need a song file (mp3, wav, ogg or m4a).
+You need a song on your computer (mp3, wav, ogg, m4a or flac). The rest takes a
+few minutes.
 
-## 1. Start with an empty venue
+## 1. Pick a song
 
-Open **?** → **Welcome screen** (or Ctrl+K → "New show") and pick **Empty
-venue**. You get a bare room and a timeline with two tracks: **Laser 1** and
-**Lights**.
+On the start screen, click **Choose a song…**. You can also drop a song file
+anywhere on the window.
 
-## 2. Build the rig
+The app listens to it for a few seconds: it finds the beat, the bars, and the
+parts of the song, such as the builds, the drops and the breaks. Then it writes
+a laser show for it and plays it.
 
-In **Build** (Ctrl+1), the library on the left lists the fixture types.
+![A show made from a song](img/maker.webp)
 
-1. Drag a **Laser projector** into the room. With **Place mirrored pairs** on
-   (the default), you get two, mirrored across the centre line.
-2. Drag in two **Moving heads** the same way.
-3. Click a fixture to edit it in the inspector: name, position, facing.
-   With the **Move** tool (X) you can drag it around the room. Its mirrored
-   twin follows.
+## 2. Try other versions
 
-![Build: placing fixtures](img/build.png)
+The bar over the 3D view changes the whole show while you watch:
 
-Every fixture gets a DMX address automatically; the patch sheet at the
-bottom lists them. See [The rig](03-the-rig.md) for the details.
+- **Mood**: Euphoric, Dark, Dreamy or Aggressive, or let the music decide.
+- **Energy**: Calm, Balanced or Wild.
+- **Lasers**: one, two, three, four or six.
+- **New take** writes a different show with the same choices.
 
-## 3. Load your song
+Don't like it? **Ctrl+Z** brings the last one back. When it's right, close
+the bar with the **×**. (**Auto show** above the timeline opens it again.)
 
-Switch to **Program** (Ctrl+2) and click **Load song** above the timeline.
-The app listens to the song for a moment, then the waveform appears with
-the tempo and the first downbeat found, so cues snap to the beat and bar
-lines match the music.
+## 3. Make it yours
 
-Check the BPM in the top bar. If the grid counts twice as fast or half as
-fast as you do, press **×2** or **÷2** next to it. If the bar lines drift
-from the beat, type the right tempo there.
+The show is made of **clips** on the timeline. Each clip is one laser pattern,
+for as long as the clip is. Click one, and the panel on the right lets you
+change it:
 
-## 4. Add laser cues
+![A laser clip in the inspector](img/clip.webp)
 
-The library now shows **laser patterns**, grouped as Beams, Shapes, Waves and
-Graphics, each with a live thumbnail.
+- The **pattern**, in the menu at the top: Tunnel, Beam fan, Star…
+- The **colour**: click one.
+- **Move with the music**: click **Pulse** and it jumps on the beat; click
+  **Spin** and it turns. Click again to switch it off.
+- **Size and place**, and **Fade in** and **Fade out**.
 
-1. Drag **Tunnel** onto the **Laser 1** track at the start of the song.
-2. Click the cue. The inspector shows its **Key Effects**: Size, Rotation,
-   Position, Colour and Brightness.
-3. Change the colour, and drag the cue's right edge to make it longer.
-4. Add a few more patterns along the track. Press **Space** to play.
+You see every change at once, in the 3D view and in the small picture at the
+top of the panel. Press **L** to play that clip over and over while you work
+on it.
 
-![A laser cue in the inspector](img/laser-cue.png)
+## 4. Add something
 
-### Make it move: keyframes
+Drag a pattern from the library on the left to where you want it on the
+timeline. Then:
 
-1. Put the playhead at the start of a cue and press the **◆** next to
-   **Size**. That sets a keyframe.
-2. Move the playhead later in the cue and change Size. A second keyframe
-   appears, and the size now animates between them.
-3. Click the arrow on the track header to open its curve lanes and drag the
-   points right under the music.
+- drag the clip to move it,
+- drag an end to make it longer or shorter,
+- press **Ctrl+D** to put a copy right behind it, or **Del** to remove it.
 
-More in [Laser cues](05-laser-cues.md).
+Clips snap to the beat, so they start and stop with the music.
 
-## 5. Light the rig with a look
+## 5. Add lights (if you like)
 
-Drag a look such as **Rainbow wave** from the library onto the **Lights**
-track. Looks drive your fixtures (moving heads, PARs, bars), while laser cues
-drive the projectors. See [Fixture looks](06-fixture-looks.md).
+Go to **Build** (Ctrl+1) and drag **Moving heads** from the library into the
+room. Back in **Program** (Ctrl+2), drag a look such as **Circle chase** below
+the tracks. Looks drive the lights; laser patterns drive the lasers.
 
-## 6. Mark the sections
+## 6. Watch it, save it, share it
 
-Play the song and press **M** at the start of each part: intro, verse,
-drop. Click a marker and name it in the inspector, or double-click the ruler
-to add one where you click. Markers become the pads in Live.
+- **F** shows it over the whole screen.
+- **Ctrl+S** saves the show, so you can go on later.
+- **Save as a video…** turns it into a video with its song, to send to
+  people. Click an empty spot on the timeline to find the button on the right,
+  or type "video" into the search box (Ctrl+K).
 
-## 7. Or let Auto write it
+## Where to go from here
 
-Click **Auto show** above the timeline. It listens to the whole song, finds
-the intro, builds, drops and breaks, and writes an editable laser show with
-markers. You can generate it, then change anything by hand. See
-[Auto](07-auto.md).
-
-## 8. Play it live
-
-Switch to **Live** (Ctrl+3). Each marker is a pad: click it or press **1–9**
-to jump there. The masters on the right set brightness, speed and size;
-**B** is blackout and **F** is fullscreen. See [Live](08-live.md).
-
-## 9. Save
-
-Press **Ctrl+S**. Remember that the song isn't inside the show file; keep
-it next to the show and load it again after opening.
+- [How do I…?](how-do-i.md) has short answers to common questions.
+- [Laser clips](05-laser-cues.md) explains every pattern and move.
+- [Live](08-live.md) is for playing your show in front of people.

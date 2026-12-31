@@ -44,10 +44,17 @@ export class PatchSheet {
       deps.patch.repatch(Number(tr.dataset.i), { [el.dataset.field]: parseInt(el.value, 10) });
       deps.onCommit();
     });
-    this.scroll.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input')) e.target.blur(); });
+    // Enter goes down the column, as in a spreadsheet
+    this.scroll.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || !e.target.matches('input')) return;
+      let tr = e.target.closest('tr').nextElementSibling;
+      while (tr && !tr.querySelector(`[data-field="${e.target.dataset.field}"]`)) tr = tr.nextElementSibling; // (props have no address)
+      const next = tr?.querySelector(`[data-field="${e.target.dataset.field}"]`);
+      if (next) { next.focus(); next.select(); } else e.target.blur();
+    });
 
     deps.patch.onChange(() => this.render());
-    this.render();
+    this._render();
   }
 
   setSelected(fx) {
@@ -58,7 +65,19 @@ export class PatchSheet {
     }
   }
 
-  render() {
+  /** Draw it again, in the next frame: Tab has to reach the next field before the rows are made anew. */
+  render() { this._stale ||= requestAnimationFrame(() => { this._stale = 0; this._render(); }); }
+
+  _render() {
+    // the cursor stays in its field
+    const row = this.scroll.contains(document.activeElement) ? document.activeElement.closest('tr[data-i]') : null;
+    const n = row && [...row.querySelectorAll('input, button')].indexOf(document.activeElement);
+    this._draw();
+    const again = row && this.scroll.querySelector(`tr[data-i="${row.dataset.i}"]`)?.querySelectorAll('input, button')[n];
+    if (again) { again.focus({ preventScroll: true }); again.select?.(); }
+  }
+
+  _draw() {
     const { patch, rig, fixtureType } = this.d;
     const entries = patch.entries;
     const flags = patch.collisions();
@@ -81,9 +100,9 @@ export class PatchSheet {
       const sel = this.selected && (fx === this.selected || fx === this.selected.mirror);
       const dmx = e.channelCount === 0
         ? '<td class="pro muted" colspan="3">prop</td>'
-        : `<td class="pro"><input type="number" min="1" value="${e.universe}" data-field="universe" aria-label="Universe" /></td>
-           <td class="pro addr"><input type="number" min="1" max="512" value="${e.startAddress}" data-field="startAddress" aria-label="Start address" /></td>
-           <td class="pro muted">${e.startAddress}–${e.startAddress + e.channelCount - 1} <span class="small">(${e.channelCount})</span></td>`;
+        : `<td class="pro"><input type="number" min="1" value="${esc(e.universe)}" data-field="universe" aria-label="Universe" /></td>
+           <td class="pro addr"><input type="number" min="1" max="512" value="${esc(e.startAddress)}" data-field="startAddress" aria-label="Start address" /></td>
+           <td class="pro muted">${esc(e.startAddress)}–${esc(e.startAddress + e.channelCount - 1)} <span class="small">(${e.channelCount})</span></td>`;
       return `<tr data-i="${i}" class="${flags[i] ? 'clash' : ''}${sel ? ' sel' : ''}" title="${esc(e.profileName)}">
         <td><span class="nm">${fixtureIcon(fx?.typeKey, 'sm')}${esc(e.label)}</span></td>
         <td class="muted">${esc(type ? type.label : '—')}</td>

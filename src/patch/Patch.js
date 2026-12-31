@@ -92,13 +92,28 @@ export class Patch {
     return null;
   }
 
+  /** The first universe with room: { universe, address }. */
+  nextFree(channelCount) {
+    for (let universe = 1; ; universe++) {
+      const address = this.nextFreeAddress(universe, channelCount);
+      if (address != null) return { universe, address };
+    }
+  }
+
   onChange(fn) {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
   }
 
   _emit() {
+    if (this._hold) return;
     for (const fn of this.listeners) fn(this);
+  }
+
+  /** Many changes, one notification (opening a show: listeners redraw the whole sheet each time). */
+  batch(fn) {
+    this._hold = (this._hold || 0) + 1;
+    try { return fn(); } finally { if (!--this._hold) this._emit(); }
   }
 
   /**

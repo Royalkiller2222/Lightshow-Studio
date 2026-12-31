@@ -14,6 +14,8 @@ import { esc, prefs } from './dom.js';
 import { renderMarkdown, plainText } from './markdown.js';
 
 const HOME = 'README.md';
+const ANSWERS = 'how-do-i.md'; // questions and short answers: comes up first in the search box
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export class GuideReader {
   constructor() {
@@ -24,10 +26,11 @@ export class GuideReader {
     this.query = '';
 
     this.back = document.createElement('div');
-    this.back.className = 'cmdk-back';
+    this.back.className = 'cmdk-back over'; // (over the start screen too)
     this.back.hidden = true;
     this.root = document.createElement('div');
     this.root.className = 'gr';
+    this.root.tabIndex = -1;
     this.root.setAttribute('role', 'dialog');
     this.root.setAttribute('aria-modal', 'true');
     this.root.setAttribute('aria-label', 'User guide');
@@ -45,18 +48,21 @@ export class GuideReader {
           <div class="gr-list" data-role="list"></div>
         </nav>
         <article class="gr-doc" data-role="doc" tabindex="-1"></article>
-      </div>`;
+      </div>
+      <div class="gr-big" data-act="small" hidden><img alt="" /></div>`;
     document.body.append(this.back, this.root);
     this.$ = (s) => this.root.querySelector(s);
     this.doc = this.$('[data-role="doc"]');
     this.list = this.$('[data-role="list"]');
     this.input = this.$('input[type="search"]');
+    this.big = this.$('.gr-big'); // a picture, as large as it goes
 
     this.back.addEventListener('pointerdown', () => this.close());
     this.root.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        if (this.query) { this.input.value = ''; this._search(''); this.input.focus(); } else this.close();
+        if (!this.big.hidden) this._enlarge(null);
+        else if (this.query) { this.input.value = ''; this._search(''); this.input.focus(); } else this.close();
       } else if (e.key === 'ArrowLeft' && e.altKey) { e.preventDefault(); this._goBack(); }
       else if (e.key === 'f' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); this.input.focus(); this.input.select(); }
     });
@@ -64,6 +70,8 @@ export class GuideReader {
       const act = e.target.closest('[data-act]')?.dataset.act;
       if (act === 'close') { this.close(); return; }
       if (act === 'back') { this._goBack(); return; }
+      if (act === 'small') { this._enlarge(null); return; }
+      if (e.target.matches('.gr-doc img')) { this._enlarge(e.target); return; }
       const go = e.target.closest('[data-go]');
       if (go) { e.preventDefault(); this.show(go.dataset.go, go.dataset.hash || ''); return; }
       const a = e.target.closest('a[href]');
@@ -98,8 +106,16 @@ export class GuideReader {
   }
 
   close() {
+    this._enlarge(null);
     this.back.hidden = true;
     this.root.hidden = true;
+  }
+
+  /** Show a picture of the page at its full size (null: put it away). */
+  _enlarge(img) {
+    this.big.hidden = !img;
+    if (img) Object.assign(this.big.firstElementChild, { src: img.src, alt: img.alt });
+    this.doc.focus({ preventScroll: true }); // (Esc and the arrow keys go to the guide)
   }
 
   /** Read every page once: the contents of README.md list them in order. */
@@ -179,11 +195,20 @@ export class GuideReader {
     for (const a of this.list.querySelectorAll('.gr-res')) a.classList.toggle('on', a.dataset.go === this.page);
   }
 
-  /** Search every page: each matching line, under the heading it sits in. */
-  _search(q) {
-    this.query = q.trim();
-    if (!this.query) { this._renderContents(); return; }
-    const words = this.query.toLowerCase().split(/\s+/).filter(Boolean);
+  /** Best places in the guide for a question: [{ title, file, hash }]. [] until the pages are read. */
+  find(q, n = 4) {
+    this._load().catch(() => {});
+    if (!this.pages || q.trim().length < 3) return [];
+    return this._hits(q, 0.6).slice(0, n).map((x) => ({ title: x.p.title + (x.head && x.head.level > 1 ? ` › ${x.head.text}` : ''), file: x.p.file, hash: x.head && x.head.level > 1 ? x.head.id : '' }));
+  }
+
+  /** Every matching line, best first: { p: page, head, line, score }. share: how many of the words a line needs (1 = all). */
+  _hits(q, share = 1) {
+    const all = q.trim().toLowerCase();
+    const words = all.split(/\s+/).filter(Boolean);
+    // looking for every line that has it, any part of a word will do; an answer needs the word
+    const like = words.map((w) => new RegExp(share < 1 ? `\\b${escRe(w)}${w.length < 4 ? '\\b' : ''}` : escRe(w)));
+    const has = (text) => like.some((re) => re.test(text.toLowerCase()));
     const hits = [];
     for (const p of this.pages) {
       if (p.file === HOME) continue; // the contents only repeat the page summaries
@@ -196,18 +221,29 @@ export class GuideReader {
         const line = plainText(raw.replace(/^\s*(#{1,4}|[-*]|\d+\.|>|\|)\s*/, '')).replace(/\s*\|\s*/g, ' · ').trim();
         if (!line) continue;
         const low = line.toLowerCase();
-        if (!words.every((w) => low.includes(w))) continue;
+        const found = like.filter((re) => re.test(low)).length;
+        if (found < Math.max(1, words.length * share)) continue;
         const key = head?.id || '';
         if (seen.has(key)) continue; // one hit per section is enough
         seen.add(key);
-        const inHead = head && words.some((w) => head.text.toLowerCase().includes(w));
-        hits.push({ p, head, line, score: (h ? 3 : 0) + (inHead ? 2 : 0) + (low.includes(this.query.toLowerCase()) ? 1 : 0) });
+        const inHead = head && has(head.text);
+        // **bold** is where a page names the thing it explains
+        const named = (raw.match(/\*\*[^*]+\*\*/g) || []).some(has);
+        hits.push({ p, head, line, score: found * 2 + (h ? 3 : 0) + (inHead ? 2 : 0) + (named ? 1.5 : 0) + (p.file === ANSWERS ? 1 : 0) + (low.includes(all) ? 1 : 0) });
       }
     }
-    hits.sort((a, b) => b.score - a.score);
+    return hits.sort((a, b) => b.score - a.score);
+  }
+
+  /** Search every page: each matching line, under the heading it sits in. */
+  _search(q) {
+    this.query = q.trim();
+    if (!this.query) { this._renderContents(); return; }
+    const words = this.query.toLowerCase().split(/\s+/).filter(Boolean);
+    const hits = this._hits(q);
     const mark = (s) => {
       let out = esc(s.length > 140 ? s.slice(0, 137) + '…' : s);
-      for (const w of words) out = out.replace(new RegExp(`(${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'), '<mark>$1</mark>');
+      for (const w of words) out = out.replace(new RegExp(`(${escRe(w)})`, 'gi'), '<mark>$1</mark>');
       return out;
     };
     this.list.innerHTML = hits.length

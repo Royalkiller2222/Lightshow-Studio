@@ -1,85 +1,76 @@
-# Fixture looks
+# Looks for lights
 
-Laser cues drive laser projectors. **Looks** drive everything else: moving
-heads, LED PARs, pixel bars, battens and cold sparks. Most shows mix the two.
+Laser clips are for lasers. **Looks** are for everything else: moving heads,
+LED PARs, pixel bars, battens and spark machines. Many shows use both.
 
-A look lives on a **fixture track**. The track decides *which* fixtures it
-drives (a group such as Movers or All fixtures), and the look decides *what
-they do*.
+A look is a clip on a **lights track**. The track says *which* lights it drives
+(click its name to choose), the look says *what they do*.
 
-![A look in the inspector](img/look.png)
-
-## Layers
-
-A look has up to three **layers**, one for each thing a light can do:
-
-| Layer | Effects |
-| --- | --- |
-| **Intensity** | Flat, Wave, Audio band, Chase, Cold sparks |
-| **Colour** | Static, Rainbow, Two-colour |
-| **Movement** | Static, Circle, Wave |
-
-Each layer can also be **None**. A look with only a Colour layer, for
-example, changes colour and leaves brightness and movement to other tracks.
+![A look in the inspector](img/look.webp)
 
 ## Ready-made looks
 
-The library's **Looks** section has seven starting points:
+Drag one from the library onto a lights track, or below the tracks:
 
 | Look | What it does |
 | --- | --- |
-| **Rainbow wave** | Full brightness, a rainbow fanned across the rig, a slow pan wave |
-| **Bass hits** | Flashes on the kick, deep red |
-| **Circle chase** | One-by-one chase in two colours, circling |
-| **Pulse sweep** | A beat pulse fanned across the rig, cyan sweep |
-| **Warm wash** | Steady amber, pointed down |
+| **Rainbow wave** | Full brightness, a rainbow across the lights, slow sweeps |
+| **Bass hits** | Deep red flashes on the kick |
+| **Circle chase** | One light after the other, two colours, circling |
+| **Pulse sweep** | A beat pulse that runs across the lights, cyan |
+| **Warm wash** | Steady amber, pointing down |
 | **White strobe** | Fast white flashes |
-| **Spark burst** | Fires the cold-spark machines |
+| **Spark burst** | Fires the spark machines |
 
-Drag one onto a fixture track, then change it in the inspector. Below the
-looks, the library lists every **single effect**. Drop one onto a look
-to swap that layer, or onto a track to make a one-layer look.
+Then click it to change it.
 
-## Effect controls
+## The three parts of a look
 
-Each effect shows only the controls it uses:
+| Part | Effects |
+| --- | --- |
+| **Intensity** (how bright) | Flat, Wave, Audio band, Chase, Cold sparks |
+| **Colour** | Static, Rainbow, Two-colour |
+| **Movement** (moving heads) | Static, Circle, Wave |
+
+Each part can also be **None**. A look with only a colour, for example, leaves
+brightness and movement to the tracks below it.
+
+The library lists every **single effect** under the looks. Drop one on a look
+to swap that part.
+
+## The controls
+
+You only see the ones an effect uses:
 
 | Control | Meaning |
 | --- | --- |
-| **Colour**, **Colour 2** | The colours used |
-| **Amount** | How strong the effect is (brightness, size of the movement) |
-| **Beat-sync** | On: the speed follows the music. Off: a fixed rate in Hz |
-| **Speed** | With Beat-sync: 1 bar, 1/2, 1 beat, 1/8 or 1/16. Without: 0.05–8 Hz |
-| **Follows** | Audio band only: Bass, Mids or Highs |
-| **Pan**, **Tilt** | Where Static movement points the heads |
+| **Amount** | How bright, or how far the heads swing. 20 % already sweeps the whole room |
+| **Beat-sync** | On: in time with the music. Off: at a speed of its own |
+| **Speed** | From once in four bars to four times a beat |
+| **Follows** (Audio band) | The bass, the mids or the highs |
+| **Pan**, **Tilt** | Where the heads point |
+| **Fade in**, **Fade out** | At the start and the end of the clip |
 
 Under **More** (Pro):
 
 | Control | Meaning |
 | --- | --- |
-| **Wave shape** | Sine, Triangle, Ramp up, Ramp down, Square / PWM or Random |
-| **Floor** | The lowest point of the wave, so lights don't go fully dark |
-| **Spread** | Offsets the fixtures from each other, so the effect ripples across the rig |
+| **Wave shape** | Sine, Triangle, Ramp up, Ramp down, Square or Random |
+| **Floor** | The darkest it gets |
+| **Spread** | Each light a little later than the one before, so it runs across the rig |
 | **Spread mode** | **Tail**: from one end to the other. **Symmetric**: from the middle outwards |
 | **Direction** | Forward or Reverse |
-| **Duty** | For square waves: how much of each cycle is "on" |
+| **Duty** | For square waves: how much of the time it's on |
 
-The look's **name** fills itself in from its layers until you type your own.
-**Length** is in seconds; dragging the cue's edge on the timeline works too.
+## When looks overlap
 
-## How overlapping looks combine
+- **Brightness**: the brightest wins.
+- **Colour and movement**: the higher track wins.
 
-When two fixture tracks drive the same fixture at the same time:
-
-- **Brightness**: the brightest wins (HTP).
-- **Colour and movement**: the higher track wins (LTP).
-
-So you can keep a steady colour look on one track and lay a strobe on a track
-above it for the drop. Order tracks with **Move up / Move down** in the track
-inspector.
+So you can keep a calm look on one track and lay a strobe on a track above it
+for the drop.
 
 ## Cold sparks
 
-Cold-spark machines fire from a **Cold sparks** effect (Intensity layer,
-**Amount** sets the height), from the **Spark burst** look, or by hand with
-**Hold for sparks** in the 3D view or in Live.
+Spark machines fire with the **Spark burst** look (**Amount** is the height), or
+by hand with **Hold for sparks** in the 3D view and in Live.

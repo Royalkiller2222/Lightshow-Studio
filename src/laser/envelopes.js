@@ -17,13 +17,16 @@ function fmtPct(v) { return `${Math.round(v * 100)}%`; }
  * only formatted for display (degrees), so saved projects need no migration.
  * `adv` parameters sit under "More" in Pro and are hidden in Simple; the
  * plain-language labels are what the inspector shows (Rotation = BEYOND's
- * Rotation Z, Tilt X/Y = its 3D Rotation X/Y).
+ * Rotation Z, Tilt X/Y = its 3D Rotation X/Y). Flow — how fast a pattern that
+ * moves by itself runs — is counted from the song's first bar, so it can't be
+ * keyframed (`noKey`: a changing speed would make the pattern jump).
  */
 export const LASER_PARAMS = [
   { key: 'size', label: 'Size', min: 0, max: 2, step: 0.01, fmt: fmtNum },
+  { key: 'flow', label: 'Flow', min: -4, max: 4, step: 0.25, fmt: (v) => (Math.abs(v) < 1e-6 ? 'still' : `${+v.toFixed(2)}×`), noKey: true },
   { key: 'rotZ', label: 'Rotation', min: -2 * Math.PI, max: 2 * Math.PI, step: DEG, fmt: fmtDeg },
-  { key: 'posX', label: 'Position X', min: -1, max: 1, step: 0.01, fmt: fmtNum },
-  { key: 'posY', label: 'Position Y', min: -1, max: 1, step: 0.01, fmt: fmtNum },
+  { key: 'posX', label: 'Left / right', min: -1, max: 1, step: 0.01, fmt: fmtNum },
+  { key: 'posY', label: 'Up / down', min: -1, max: 1, step: 0.01, fmt: fmtNum },
   { key: 'color', label: 'Colour', kind: 'color' },
   { key: 'brightness', label: 'Brightness', min: 0, max: 1, step: 0.01, fmt: fmtPct },
   { key: 'rotX', label: 'Tilt X', min: -Math.PI, max: Math.PI, step: DEG, fmt: fmtDeg, adv: true },
@@ -34,14 +37,28 @@ export const LASER_PARAMS = [
 
 export const PARAM_BY_KEY = Object.fromEntries(LASER_PARAMS.map((p) => [p.key, p]));
 
+/**
+ * A laser clip's values as a show file gives them, over `def` (all of them,
+ * see laserParams()): what isn't a number, or a colour, doesn't get in.
+ */
+export function cleanLaserParams(given, def) {
+  const out = {};
+  for (const key in def) {
+    const v = given?.[key], s = PARAM_BY_KEY[key];
+    if (s.kind === 'color') out[key] = Array.isArray(v) && v.length === 3 && v.every(Number.isFinite) ? v.map((x) => Math.min(1, Math.max(0, x))) : [...def[key]];
+    else out[key] = Number.isFinite(v) ? Math.min(s.max, Math.max(s.min, v)) : def[key];
+  }
+  return out;
+}
+
 export const EASES = [
   { key: 'linear', label: 'Linear' },
   { key: 'smooth', label: 'Smooth' },
   { key: 'step', label: 'Step' },
 ];
 
-/** Keys closer than this (fraction of the cue) are treated as the same key. */
-export const KEY_EPS = 0.003;
+/** Keys closer than this (fraction of the cue; at most 20 ms) are treated as the same key. */
+export const keyEps = (cue) => Math.min(0.003, 0.02 / (cue.duration || 1));
 
 const clone = (v) => (Array.isArray(v) ? [...v] : v);
 
@@ -98,7 +115,8 @@ export function setKey(cue, key, u, v) {
   let env = cue.anim[key];
   if (!env) env = cue.anim[key] = { ease: 'linear', keys: [] };
   const t = Math.min(1, Math.max(0, u));
-  let k = env.keys.find((x) => Math.abs(x.t - t) < KEY_EPS);
+  const eps = keyEps(cue);
+  let k = env.keys.find((x) => Math.abs(x.t - t) < eps);
   if (k) {
     k.v = clone(v);
   } else {
@@ -142,7 +160,7 @@ export function loadAnim(anim) {
   for (const key in anim) {
     const spec = PARAM_BY_KEY[key];
     const env = anim[key];
-    if (!spec || !env || !Array.isArray(env.keys)) continue;
+    if (!spec || spec.noKey || !env || !Array.isArray(env.keys)) continue;
     const okV = spec.kind === 'color'
       ? (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)
       : Number.isFinite;
@@ -162,5 +180,6 @@ export function keyTimes(cue) {
   const ts = [];
   for (const key in cue.anim) for (const k of cue.anim[key].keys) ts.push(k.t);
   ts.sort((a, b) => a - b);
-  return ts.filter((t, i) => i === 0 || t - ts[i - 1] > KEY_EPS);
+  const eps = keyEps(cue);
+  return ts.filter((t, i) => i === 0 || t - ts[i - 1] > eps);
 }

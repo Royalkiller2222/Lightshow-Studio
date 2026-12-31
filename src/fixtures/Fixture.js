@@ -23,7 +23,7 @@ export class Fixture {
 
   // Mounting rotation as a full Euler [x, y, z] in radians. Subclasses return
   // the Object3D whose rotation is the mount orientation; the Rotate gizmo
-  // drives all three axes (snapped to 45°).
+  // drives all three axes (snapped to 15°).
   _rotObject() { return null; }
 
   getRotation() {

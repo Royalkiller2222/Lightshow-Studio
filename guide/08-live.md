@@ -1,53 +1,49 @@
 # Live
 
-The **Live** workspace (Ctrl+3) is for performing. The 3D view fills the
-middle; the controls are big and work from the keyboard.
+The **Live** workspace (Ctrl+3) is for playing your show in front of people.
+The controls are big and work from the keyboard.
 
-![The Live workspace](img/live.png)
+![The Live workspace](img/live.webp)
 
-## Section pads (left)
+## Sections (left)
 
-There's one pad for each marker on your timeline, plus **Start**. Click a
-pad, or press **1–9**, to jump there. Press **← / →** for the previous or
-next section.
+One pad for each marker on your timeline. Click a pad or press **1–9** to jump
+there; **← / →** go to the previous or next one.
 
-No pads yet? Add markers in Program with **M** (see
-[The timeline → Markers](04-the-timeline.md#markers)).
+No pads? Add markers in Program with **M**. An Auto show brings its own.
 
-**Jump on** (Pro) makes a jump wait for the music:
+**Jump on** (Pro) decides when a jump happens: **Now**, on the **Next beat**, or
+on the **Next bar**, so the cut lands on the music.
 
-- **Now** jumps straight away.
-- **Next beat** waits for the next beat.
-- **Next bar** waits for the next bar, so the cut lands on the downbeat.
-
-Above the pads is **Auto** (see [Auto → Live Auto](07-auto.md#live-auto)).
+Above the pads is **Auto**, which plays the lasers by itself. See
+[Live Auto](07-auto.md#live-auto).
 
 ## Masters (right)
 
 | Control | What it does |
 | --- | --- |
-| **Brightness** | Scales every light and laser |
-| **Speed** | Speeds every effect up or down (¼× to 2×) |
-| **Size** | Laser size, and how far moving heads swing (0 to 2×) |
-| **Blackout** (B) | Kills all light and laser output. Press again to bring it back |
-| **Hold for sparks** | Fires every cold-spark machine while held |
-| **Fullscreen** (F) | Fills the screen with the show |
+| **Brightness** | Everything brighter or darker |
+| **Speed** | Every move and effect faster or slower |
+| **Size** | Bigger or smaller laser pictures, wider or narrower swings of the lights |
+| **Blackout** (B) | Everything dark. Press it again to come back |
+| **Hold for sparks** | Fires the spark machines while you hold it |
+| **Full screen** (F) | Only the show, over the whole screen |
 
-**Double-click a fader** to reset it. Ctrl+K → "Reset masters" resets all
-three.
+**Double-click** a slider to put it back. When Speed is back at 1.00, the next
+beat puts everything on the music again.
 
-Masters and blackout are for the performance only. They aren't saved with
-the show and aren't undone.
+The masters are for the moment: they aren't saved with the show, and Ctrl+Z
+doesn't touch them.
 
 ## The bar (bottom)
 
-- **Previous**, **Play / pause** and **Next**.
-- What's playing **now** and what comes **next**.
-- An overview of the song: click it to jump anywhere.
+Previous, **Play / pause** and next, what's playing now and what comes next, and
+the whole song: click it to jump anywhere.
 
-## Tips for a gig
+## For a gig
 
-- Press **F** for fullscreen on a second screen or projector.
-- Keep a hand near **B**. Blackout works in every workspace.
-- Hide the side panels with the buttons in their headers to give the show
-  more room.
+- Press **F** to show it on a projector or a second screen. The keys still work:
+  Space, 1–9, B.
+- The show runs on when the window is minimised, and so does the DMX for real
+  lights.
+- **B** works everywhere, not only in Live.
