@@ -535,6 +535,50 @@ listening; the rules below are the current ones.
 - **No drums, no hits:** a section whose drums don't stand out breathes instead of
   pulsing, and gets no darkness before it.
 
+**From the middle: a show of nothing but rays** (`auto/burst.js`; asked for by the user)
+- *"I like our current one touch solution, but I want something more similar to this
+  video … It has great flow, and that's what I want to capture in the automatic
+  solutions."* The two videos (youtube UVaobBtZU2w and, the newer version of that show and
+  our main reference, SsWqrsJT1ng) show a tight group of lasers filmed from straight in
+  front. We took the style, never the show itself.
+- **Seen from there a beam is only a direction.** Distance, height and shape in the room
+  are gone; a "picture" is which directions are lit, and how that changes. So the rig, the
+  patterns, the moves and the camera belong together: six lasers in 80 cm at eye height
+  (`core/rigs.js` `middleSpots`), patterns that are sets of directions (group `rays`;
+  Size opens them), a camera 5 m in front (`viz/Views.js`). One without the others looks
+  like nothing much.
+- **What makes it flow,** measured frame by frame in the reference, in order of importance:
+  1. *A hit is a throw.* It is there at once, bright and nearly white, and then glides to
+     a stop on an exponential, cooling down in colour (moves `burst` / `swish`, colour
+     mode `blend`). The glide overlaps the next hit; that overlap is the flow.
+  2. *Gestures sit on the sounds, not on the grid* (`analyze.js` `findNotes`,
+     `burst.js` `riff`): what comes back every bar gets a gesture, the same one each
+     time, so the light seems to play the song. In quiet parts, too: a throw on the bar
+     line, a bar away from a soft hit you can hear, looked broken.
+  3. *One look hands over to the next:* each gesture starts in the direction the last one
+     ended in, beds melt, and between two phrases the light swings over to where the next
+     one begins.
+  4. *Black between the hits of a drop.* Without it nothing is a hit.
+- **Same music, same light.** A part that returns draws its chance from the same seed: same
+  gestures, mirrored and with the colours swapped. Within a part it goes A B A C over four
+  bars, with new ideas after eight, and a long verse moves on to another way of throwing
+  (`WAYS`), or a 75-second verse is one idea twenty times.
+- **Only a real beat is hit.** With drums under 0.6 a big moment flows like a verse, unless
+  its loud sounds come back just as surely (`RIFF`): one of the user's songs has its drops
+  made of noise, not drums.
+- **Four tracks, always** (`RAY_GROUPS`): two for the bed, two that take turns throwing.
+  Fewer than four groups of lasers share some, and the upper track wins, so a throw
+  interrupts the bed. Everything works from one laser up; it is made for six.
+- **The left and the right pair mirror each other,** which is what makes it look like one
+  thing. So a sound on one side is thrown by a single laser of the middle, and "left calls,
+  right answers" can't exist: we had it, and it was both sides, twenty times in a row.
+- **It is the default for a new song,** because it is what the user asked for and it makes
+  the most of the first ten seconds. *Stage* is one click away and unchanged. An existing
+  show keeps its style, and a rig of the user's own is never replaced.
+- **How to judge a change to it:** not by reading the clips. Draw the directions over time
+  as a picture (time to the right, angle upwards) and look at whole songs: repetition,
+  holes and broken hand-overs jump out that no number shows.
+
 **How it listens** (`auto/analyze.js`; the header lists every step)
 - **On other threads** (`audio/listening.js`). The slow passes over a song took 1.4 s for a
   short one on a fast PC, with the window standing still; on a laptop that is long enough
@@ -583,7 +627,9 @@ listening; the rules below are the current ones.
 - **It finds the beat** (`BeatEar`): ten seconds of onsets, which beat length makes them
   repeat, where the bass lands. Its own clock runs on between answers and is only nudged.
   In a simulation over 15 songs it was on the beat 94–100 % of the time for 12 of them;
-  drum and bass it counts half as fast; a ballad and a waltz defeat it.
+  drum and bass it counts half as fast; a ballad and a waltz defeat it. Switched on in the
+  middle of a song it used to take one and a half beats for one (174 → 116) in half of the
+  cases; asking whether *half* a beat repeats as well cut that in two.
 - **It listens to the sound, not once per picture.** The first version read an
   `AnalyserNode` in every frame. At 60 pictures a second that was fine; at 15 it was on
   the beat less than half the time, because kicks fell between two looks. Now the raw
@@ -591,6 +637,11 @@ listening; the rules below are the current ones.
   second *of sound*, which costs about 1 % of a processor core. The beat the pictures use
   (`run(dt)`) moves on evenly with them and only leans towards what was heard, so nothing
   stutters or runs backwards.
+- **Rays learn the riff** (`liverays.js`): which sixteenths of the bar bring a hit, over
+  the last few bars. It then throws on those, right on the beat, with the gestures of a
+  written show. Reacting to each hit was always a moment late, and in loud masters, where
+  the bass never lets go, there was hardly a hit to react to: four seconds of dark in a
+  drop. Without a riff it still answers every hit, and is never dark for more than two beats.
 - **Full power needs a clear beat** and gets a 15 s rest after 70 s, or it stops meaning
   anything. In silence it plays on along the beat, at a medium level.
 - **Sound input is never played back**, and browser "improvements" (echo cancelling,
@@ -741,13 +792,24 @@ listening; the rules below are the current ones.
 
 ### Nobody loses work (v0.19.0)
 - **A question before changes go** (closing, opening, starting anew): Save / Don't save /
-  Cancel.
+  Cancel. A field somebody is still typing in is finished first, so what is asked about is
+  what they see.
+- **One thing at a time with files:** a save, an open and "Make a show" wait for each other
+  (`ShowFiles`). A disk can take seconds, and a show opened in the middle of a save once
+  got the other one's name. The last thing asked for wins; closing waits for what is being
+  written, half a minute at most.
 - **A safety copy** in the app's folder from a few seconds after the first change, and
   after that while changes go on (not pushed back by further edits: someone working
   non-stop is covered too). Saving, or closing on purpose, removes it. If it is still
-  there at the next start, the last run ended badly, and it is offered back.
+  there at the next start, the last run ended badly, and it is offered back. Copies that
+  nobody has answered for are kept side by side: a second crash must not eat the first one.
 - **Why not autosave into the file:** a show file only changes when you say so. People try
   things out.
+- **Never wait for a disk where the lights run.** Everything goes through promises, and each
+  drive or server is asked one question at a time (`there()` in show-files.js): questions to
+  a server that is off hang for half a minute each and take up the few threads all file work
+  shares. A list of recent shows doesn't wait for a silent drive; opening one does, because a
+  disk that sleeps needs a few seconds to wake up.
 - **One app at a time.** Two would share one safety copy (the second one took the first
   one's for a crashed run's), send two shows to the same lights and fight over the Art-Net
   port. A second start brings the first window to the front.

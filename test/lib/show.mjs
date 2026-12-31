@@ -6,6 +6,7 @@ import { UniverseHub } from '../../src/dmx/UniverseHub.js';
 import { Patch } from '../../src/patch/Patch.js';
 import { Rig } from '../../src/core/Rig.js';
 import { ShowEngine } from '../../src/show/ShowEngine.js';
+import { Room } from '../../src/viz/Room.js';
 import { Transport } from '../../src/timeline/Transport.js';
 import { applyProject, serializeProject, History, Blobs } from '../../src/core/project.js';
 import { normalizeAutoSettings } from '../../src/auto/director.js';
@@ -30,7 +31,7 @@ export const SHOW = {
 
 export function makeShow(data = SHOW) {
   const hub = new UniverseHub(), scene = new THREE.Scene(), patch = new Patch();
-  const room = { size: { width: 0, depth: 0, height: 0 }, built: 0, build(w, d, h) { this.size = { width: w, depth: d, height: h }; this.built++; } };
+  const room = new Room(scene);
   room.build(14, 18, 6);
   const rig = new Rig({ hub, scene, patch, room });
   patch.onChange(() => hub.clearUnowned(patch.entries));

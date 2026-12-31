@@ -26,6 +26,7 @@ import { normalizeMoves } from '../laser/moves.js';
 import { defaultPalettes, normalizePalettes, normalizeColorRef, isDefaultOutput } from '../laser/palettes.js';
 import { normalizeAutoSettings } from '../auto/director.js';
 import { normalizeSongMap } from '../auto/analyze.js';
+import { ROOM_LIMITS } from '../viz/Room.js';
 
 // 5: imported ILDA patterns, cue text (Text pattern) + frame rate;
 //    later in 5 (optional fields): Auto settings, auto tracks/markers, song map,
@@ -102,6 +103,9 @@ function serializeFixtures(patch) {
   });
 }
 
+/** A fade as it is saved: not longer than its clip (rounding can make it that), as it is when it's loaded. */
+const fade = (cue, k) => (cue[k] > 0 ? Math.min(cue[k], cue.duration) : undefined);
+
 /**
  * ctx: { room, houseLight, placement, rig, patch, engine, transport, project,
  *        atmosphere, timeline, editTools } — project.song: { name, length } | null
@@ -134,18 +138,18 @@ export function serializeProject(ctx, blobs = null) {
         id: c.id, kind: 'laser', pattern: c.pattern,
         start: c.start, duration: c.duration, track: trackIdx.get(c.track) ?? 0,
         params: { ...c.params, color: [...c.params.color] },
-        anim: c.anim ? structuredClone(c.anim) : undefined, // laser keyframe envelopes
+        anim: loadAnim(c.anim), // laser keyframe envelopes
         colorRef: normalizeColorRef(c.colorRef) || undefined, // palette colour
         text: c.text != null ? c.text : undefined, // Text pattern
         fps: c.fps || undefined, // animated (imported) pattern frame rate
         moves: normalizeMoves(c.moves), // moves with the music (always in the same order: "Edited" compares the text of two snapshots)
-        fadeIn: c.fadeIn || undefined, fadeOut: c.fadeOut || undefined,
+        fadeIn: fade(c, 'fadeIn'), fadeOut: fade(c, 'fadeOut'),
       }
       : {
         id: c.id, kind: 'fixture', name: c.name, groupId: c.groupId,
         start: c.start, duration: c.duration, track: trackIdx.get(c.track) ?? 0,
         layers: c.layers.map((l) => ({ effectKey: l.effectKey, params: structuredClone(l.params) })),
-        fadeIn: c.fadeIn || undefined, fadeOut: c.fadeOut || undefined,
+        fadeIn: fade(c, 'fadeIn'), fadeOut: fade(c, 'fadeOut'),
       })),
     markers: (engine.markers || []).map((m) => ({ t: m.t, name: m.name, auto: m.auto || undefined })).sort((x, y) => x.t - y.t),
     auto: normalizeAutoSettings(engine.autoSettings), // Auto (live + pregenerate) settings
@@ -179,7 +183,7 @@ export function applyProject(ctx, data, { undo = false } = {}) {
     .map((m) => ({ t: Math.max(0, m.t), name: text(m.name, 'Marker'), ...(m.auto ? { auto: true } : {}) }))
     .sort((a, b) => a.t - b.t);
 
-  const r = { w: num(data.room?.w, 3, 200, 14), d: num(data.room?.d, 3, 200, 18), h: num(data.room?.h, 2, 60, 6) };
+  const r = { w: num(data.room?.w, ...ROOM_LIMITS.width, 14), d: num(data.room?.d, ...ROOM_LIMITS.depth, 18), h: num(data.room?.h, ...ROOM_LIMITS.height, 6) };
   if (r.w !== room.size.width || r.d !== room.size.depth || r.h !== room.size.height) {
     room.build(r.w, r.d, r.h);
     houseLight.setRoom(r.w, r.d, r.h);

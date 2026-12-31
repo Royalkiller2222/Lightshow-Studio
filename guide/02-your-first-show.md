@@ -18,9 +18,12 @@ a laser show for it and plays it.
 
 The bar over the 3D view changes the whole show while you watch:
 
+- **Lasers**: **Middle** has six of them close together, right in front of you.
+  The show is all movement, note by note. **Stage** spreads them across the
+  stage, for sheets of light, tunnels and shapes. There you also choose how
+  many.
 - **Mood**: Euphoric, Dark, Dreamy or Aggressive, or let the music decide.
 - **Energy**: Calm, Balanced or Wild.
-- **Lasers**: one, two, three, four or six.
 - **New take** writes a different show with the same choices.
 
 Don't like it? **Ctrl+Z** brings the last one back. When it's right, close

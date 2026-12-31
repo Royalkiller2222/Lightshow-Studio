@@ -72,6 +72,7 @@ export class VideoExport {
   /**
    * deps: canvas, audio, transport, bridge (window.videoBridge),
    *       name() (the show's), length() (seconds it plays),
+   *       arriving() (another show or song is being read: not now),
    *       begin(size) (get the show ready and draw the 3D view at { w, h }), end(),
    *       picture(t, dt) (draw the show as it is at t seconds, dt after the last one)
    */
@@ -116,7 +117,7 @@ export class VideoExport {
   get busy() { return !!this.job; }
 
   open() {
-    if (this.busy) return;
+    if (this.busy || this._wait()) return;
     if (this.d.length() < 0.5) { toast('There is nothing to show yet: add a song or a clip first.'); return; }
     this.back.hidden = this.root.hidden = false;
     this.render();
@@ -124,6 +125,13 @@ export class VideoExport {
   }
 
   close() { this.back.hidden = this.root.hidden = true; }
+
+  /** (Else it would begin with the show that is about to go.) */
+  _wait() {
+    if (!this.d.arriving()) return false;
+    toast('One moment: a song is still being read.');
+    return true;
+  }
 
   render() {
     const size = VIDEO_SIZES.find((s) => s.key === this.size), secs = this.d.length(), song = this.d.transport.hasAudio;
@@ -141,14 +149,14 @@ export class VideoExport {
 
   /** Ask for the file, then draw the show into it. */
   async make() {
-    const { audio, transport, bridge, canvas } = this.d, size = VIDEO_SIZES.find((s) => s.key === this.size), secs = this.d.length();
-    if (this._picking) return; // (a double-click)
+    const { audio, transport, bridge, canvas } = this.d, size = VIDEO_SIZES.find((s) => s.key === this.size);
+    if (this._picking || this._wait()) return; // (a double-click)
     this._picking = true;
     const file = await bridge.begin({ name: this.d.name(), ext: 'mp4' }).finally(() => { this._picking = false; });
     if (file.cancelled) return;
     if (file.error) { toast(`Can't make the video: ${file.error}.`, { kind: 'error', ms: 9000 }); return; }
     this.close();
-    const job = this.job = { stop: null }; // stop: 'keep' or 'drop' once a button was pressed
+    const secs = this.d.length(), job = this.job = { stop: null }; // stop: 'keep' or 'drop' once a button was pressed
     const before = transport.time, total = Math.max(1, Math.round(secs * FPS));
     let failed = null, enc = null, mute = false;
     document.body.classList.add('recording');

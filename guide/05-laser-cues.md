@@ -15,6 +15,7 @@ sorted into groups; point at one to see it move.
 | Group | What it looks like in the room |
 | --- | --- |
 | **Beams & sheets** | Single beams, fans, rings and walls of beams, and flat sheets of light over the crowd |
+| **Rays from the middle** | Beams from one point in every direction: arches, wings, stars. **Size** opens and closes them. Made for lasers close together in front of you |
 | **Shapes** | Cones and tunnels to look into, squares, stars, hearts |
 | **Waves & curves** | Sheets that roll and curl |
 | **Graphics & text** | Grids, lines, dots and **Text** (type the words in the clip) |
@@ -35,6 +36,8 @@ offers more:
 - **From a palette**: one colour out of a palette, a short list of colours that
   belong together. Change the palette (**Edit palette**) and every clip that
   uses it changes along, so you can recolour a whole show in one place.
+- **One into another**: it starts as one colour and turns into a second one while
+  the clip lasts.
 - **Palette, on the beat**: the colours take turns, in time with the music.
 
 ## Move with the music
@@ -47,17 +50,21 @@ time is usually plenty.
 | **Pulse** | Jumps bigger on the beat, then settles back |
 | **Flash** | Bright on the beat, then fades |
 | **Spin** | Turns round and round |
-| **Sway** | Swings from side to side |
+| **Swing** | Turns left and right like a pendulum, furthest out on the beat |
+| **Sway** | Moves from side to side |
 | **Bounce** | Hops up and lands on the beat |
 | **Breathe** | Slowly grows and shrinks |
 | **Turn over** | Turns the picture in 3D, like a card |
 | **Draw** | Draws itself, again and again |
 | **Strobe** | Fast on and off |
 | **Follow the sound** | Brighter and bigger when the bass, the mids or the highs are louder |
+| **Burst** | Bursts open when the clip starts, white-hot, then glides to a stop |
+| **Swish** | Sweeps in from the side when the clip starts |
 
 Each one has a slider for **how much** and a menu for **how often**: every
 beat, every bar and so on. They count along with the song, so they stay on the
-beat wherever you move the clip.
+beat wherever you move the clip. **Burst** and **Swish** happen once, when the
+clip starts: put a clip on a drum hit or a note, and the light jumps with it.
 
 ## Size and place
 
@@ -91,8 +98,9 @@ The arrow on a track's name opens the **curves** under the track:
   snapping),
 - **double-click** it, or press **Del**, to remove it.
 
-**Linear / Smooth / Step** under the sliders sets how the value gets from one to
-the next. **Clear** removes a value's keyframes.
+The menu under the sliders sets how the value gets from one to the next: evenly
+(**Linear**), softly (**Smooth**), in jumps (**Step**), or **Fast, then slow** and
+**Slow, then fast**. **Clear** removes a value's keyframes.
 
 In Simple, a value with keyframes shows where it is now, and moving its slider
 moves the whole curve along.

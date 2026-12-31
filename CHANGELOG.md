@@ -3,7 +3,7 @@
 Each `## vX.Y.Z` section below becomes the notes of that version's GitHub
 Release (see `.github/workflows/release.yml`). Newest first.
 
-## v0.19.0 — 2026-12-30
+## v0.19.0 — 2026-12-31
 
 **Pick a song, get a laser show.** The app now opens with one big button:
 choose a song, and a few seconds later a finished laser show plays to it,
@@ -20,8 +20,8 @@ code-signed yet); click **More info → Run anyway**.
 - **Make a show from a song** on the new start screen: the app finds the beat,
   the builds and the drops, sets up the lasers and writes the show. You can
   also drop a song on the window.
-- A bar over the 3D view changes the whole show while it plays: **mood**,
-  **energy**, **how many lasers** (1 to 6), or simply a **new take**.
+- A bar over the 3D view changes the whole show while it plays: **where the
+  lasers stand**, **mood**, **energy**, or simply a **new take**.
 - The start screen also has your recent shows, the demo and an empty room.
 - **Auto is rewritten.** It holds back: a beam or two in quiet parts, beams
   that close in and climb through a build, a moment of darkness, one big hit,
@@ -33,16 +33,35 @@ code-signed yet); click **More info → Run anyway**.
 - The window no longer stands still while the app listens to a song.
 - A logo or another pattern you imported gets its moment, in its own colours.
 
+### A new style: From the middle
+- **Six lasers close together, right in front of you.** Every beam runs from one
+  point to the edge of what you see, so all of the show is movement. New shows
+  start this way; **Stage** in the bar puts the lasers across the stage instead.
+- **It plays the song note by note.** Auto finds out which sounds come back in
+  every bar and gives each one a gesture. On the snare all lasers light up at
+  once, the notes in between are thrown up, down and to the sides, and it is
+  black in between.
+- **It flows.** Every throw bursts open and glides to a soft stop, and the next
+  one starts where it ended. Quiet parts have slow stars turning against each
+  other, a build turns faster and faster and closes into one point.
+- **It listens closely.** When a sound rises, two arms of light rise with it.
+  A sound on the left is thrown to the left. When a part of the song comes back,
+  so do its gestures, mirrored and in swapped colours.
+- Everything is made of things you can use yourself: **eleven new patterns**
+  (Rays from the middle), the moves **Burst**, **Swish** and **Swing**, and clips
+  whose colour turns **one into another**.
+
 ### The lasers
 - **They look real.** Lines become sheets of light with smoke drifting
   through, points become solid beams, and both end where they hit the wall.
   The camera stands in the audience, where a laser show is meant to be seen.
-- **Move with the music**: Pulse, Flash, Spin, Sway, Bounce, Breathe, Turn
-  over, Draw, Strobe and Follow the sound. One click each, always on the beat.
+- **Move with the music**: Pulse, Flash, Spin, Swing, Sway, Bounce, Breathe,
+  Turn over, Draw, Strobe, Follow the sound, Burst and Swish. One click each,
+  always on the beat.
 - **Flow**: patterns move by themselves. Waves roll, tunnels turn, fans open
   and close.
-- **Six new patterns** made of beams: Beam ring, Beam wall, Crossed beams,
-  Twin beams, Single beam and Curtain. 31 in all.
+- **Six more patterns** made of beams: Beam ring, Beam wall, Crossed beams,
+  Twin beams, Single beam and Curtain. With the rays there are 42 in all.
 - **Fade in and Fade out** for every clip.
 - Colours to click right in the inspector.
 - Click a laser in Build and a green frame shows where it points.
@@ -75,8 +94,9 @@ code-signed yet); click **More info → Run anyway**.
 
 ### Live
 - **Auto with a microphone or line-in finds the beat by ear**, holds back in
-  quiet parts and opens up when the music drops. With a loaded song it plays
-  the show it would have written for it.
+  quiet parts and opens up when the music drops. After a few bars it knows the
+  riff and is right on it. With a loaded song it plays the show it would have
+  written for it.
 - **F** shows the show over the whole screen, from anywhere in the app.
 
 ### Easier to find your way

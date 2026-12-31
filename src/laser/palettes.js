@@ -3,8 +3,9 @@
 // A palette is a short list of colours saved with the show ("Ice", "Fire",
 // "Club RGB" to start, plus any the user makes). A laser cue's colour can
 // *reference* a palette instead of holding its own RGB: either one colour of
-// it ("pick"), or the whole palette stepping on the beat ("cycle"). Editing a
-// palette colour changes every cue that uses it — that's the point.
+// it ("pick"), the whole palette stepping on the beat ("cycle"), or one colour
+// turning into another while the clip lasts ("blend"). Editing a palette colour
+// changes every cue that uses it — that's the point.
 //
 // Projector output is BEYOND's projection-zone idea in small: every laser
 // projector scales, offsets, flips and brightness-limits whatever it is sent,
@@ -64,8 +65,9 @@ export function newPaletteId(palettes) {
 }
 
 /**
- * A cue's colour reference: { palette: id, mode: 'pick'|'cycle', index,
- * every (beats), fade }. Returns null when it doesn't point at a palette.
+ * A cue's colour reference: { palette: id, mode: 'pick'|'cycle'|'blend', index,
+ * to (blend: the colour it ends in), every (beats), fade }. Returns null when it
+ * doesn't point at a palette.
  */
 export function normalizeColorRef(ref, palettes) {
   if (!ref || typeof ref.palette !== 'string') return null;
@@ -73,8 +75,9 @@ export function normalizeColorRef(ref, palettes) {
   const every = CYCLE_RATES.some((r) => r.key === ref.every) ? ref.every : 1;
   return {
     palette: ref.palette,
-    mode: ref.mode === 'cycle' ? 'cycle' : 'pick',
+    mode: ['cycle', 'blend'].includes(ref.mode) ? ref.mode : 'pick',
     index: Number.isInteger(ref.index) && ref.index >= 0 ? ref.index : 0,
+    ...(ref.mode === 'blend' ? { to: Number.isInteger(ref.to) && ref.to >= 0 ? ref.to : 0 } : {}),
     every,
     fade: !!ref.fade,
   };
@@ -84,13 +87,18 @@ const mod = (a, n) => ((a % n) + n) % n;
 
 /**
  * The colour a reference resolves to at song beat `beat`. A cycle starts at
- * `index` and steps every `every` beats (fading across the step if `fade`).
- * Returns null if the palette is gone.
+ * `index` and steps every `every` beats (fading across the step if `fade`); a
+ * blend depends on `u`, how far through the clip it is (0..1), and is quick at
+ * first. Returns null if the palette is gone.
  */
-export function paletteColor(palettes, ref, beat = 0) {
+export function paletteColor(palettes, ref, beat = 0, u = 0) {
   const pal = ref && palettes.find((p) => p.id === ref.palette);
   if (!pal || !pal.colors.length) return null;
   const n = pal.colors.length;
+  if (ref.mode === 'blend') {
+    const a = pal.colors[mod(ref.index, n)], b = pal.colors[mod(ref.to ?? 0, n)], f = 1 - (1 - Math.min(1, Math.max(0, u))) ** 2.2;
+    return a.map((x, i) => x + (b[i] - x) * f);
+  }
   if (ref.mode !== 'cycle' || n === 1) return pal.colors[mod(ref.index, n)].slice();
   const pos = (Number.isFinite(beat) ? beat : 0) / (ref.every || 1);
   const step = Math.floor(pos);

@@ -76,6 +76,15 @@ actually works, plus the gotchas that will burn an hour if you don't know them.
 them* before committing. The song in them is the demo's under another name; never use a
 real one.
 
+### How a show from the middle moves
+
+`node tools/ray-picture.mjs out.png song.mp3` draws a whole Auto show in the style "From the
+middle" as one picture: time to the right, the direction of the light upwards, what was heard
+below. (`demo` instead of a file: the demo's song; a third argument like `0-40,60-75`: only
+those seconds.) Look at it before and after every change to `auto/burst.js`, and on several
+kinds of music: holes, twenty times the same thing, and hits beside the sound are plain to
+see there and in no number.
+
 ### Measuring sound and light
 - **Is a video in sync?** Play it in a bare Electron window and compare the moments the
   picture flashes with the moments the sound clicks. A constant offset of half a picture is

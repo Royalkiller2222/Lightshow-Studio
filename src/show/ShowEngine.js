@@ -238,10 +238,9 @@ export class ShowEngine {
     // Apply lower lanes first so the top lane (lane 0) wins per channel (LTP);
     // within a lane, later-starting cues take precedence. Intensity from HTP
     // cues is accumulated as a max instead of replaced.
-    const ordered = this.cues.slice().sort((a, b) => (b.lane - a.lane) || (a.start - b.start));
-    for (const cue of ordered) {
-      if (time < cue.start || time >= cue.start + cue.duration) continue;
-      if (cue.kind !== 'fixture' || !this.audible(cue)) continue;
+    // (Every frame: so sort what plays now, not the thousands of clips of a long show.)
+    const on = this.cues.filter((c) => c.kind === 'fixture' && time >= c.start && time < c.start + c.duration && this.audible(c)).sort((a, b) => (b.lane - a.lane) || (a.start - b.start));
+    for (const cue of on) {
       const group = this.groupFixtures(cue.groupId);
       const n = group.length;
       // (the warped clock alone speeds up both Hz and beat-synced effects; each
@@ -315,8 +314,9 @@ export class ShowEngine {
       this._drawCue(rig, out, top, time);
     };
     if (this.auto) {
-      if (!projs.length) { if (fb) this._drawCue(fb, null, this.auto.cueFor(0), time); return; }
-      projs.forEach((pr, i) => this._drawCue(pr.laser, pr.laserOut, this.auto.cueFor(i), time));
+      const at = this.auto.at(time); // (improvising, its clips begin and end on a clock of its own)
+      if (!projs.length) { if (fb) this._drawCue(fb, null, this.auto.cueFor(0), at); return; }
+      projs.forEach((pr, i) => this._drawCue(pr.laser, pr.laserOut, this.auto.cueFor(i), at));
       return;
     }
     if (!projs.length) { if (fb) draw(fb, null, () => true); return; }
@@ -340,10 +340,10 @@ export class ShowEngine {
    * faster or slower); bands: the sound right now.
    */
   moment(cue, pat, time, beat, bands) {
-    const p = { ...resolveLaserParams(cue, Math.min(1, Math.max(0, (time - cue.start) / (cue.duration || 1)))) };
-    if (hasMoves(cue)) applyMoves(cue.moves, p, beat, bands);
+    const u = Math.min(1, Math.max(0, (time - cue.start) / (cue.duration || 1))), p = { ...resolveLaserParams(cue, u) };
+    if (cue.colorRef) p.color = paletteColor(this.palettes, cue.colorRef, beat, u) || p.color; // (before the moves: Burst starts white)
+    if (hasMoves(cue)) applyMoves(cue.moves, p, beat, bands, { t: Math.max(0, time - cue.start), d: cue.duration || 1 });
     p.brightness *= fadeAt(cue, time);
-    if (cue.colorRef) p.color = paletteColor(this.palettes, cue.colorRef, beat) || p.color;
     return {
       p,
       opts: {

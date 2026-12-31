@@ -7,8 +7,10 @@
 // second asks two things:
 //
 //   tempo  which beat length makes those seconds repeat after 1, 2, 4 and 8
-//          beats? (autocorrelation, with a liking for tempi near 122 BPM and
-//          for the one it already had: people don't change tempo every second)
+//          beats, and a little at half of one? (autocorrelation, with a liking
+//          for tempi near 122 BPM and for the one it already had: people don't
+//          change tempo every second). The half is what tells a beat from one and
+//          a half: drum & bass repeats at both, but only the real one has eighths.
 //   phase  where in that beat do the bass hits land?
 //
 // Its own clock runs on between answers and is only nudged towards them, so one
@@ -25,7 +27,7 @@ const KEEP = 10;                  // seconds it remembers
 const N = RATE * KEEP;
 const SLOWEST = 70, FASTEST = 180; // BPM
 const STEP = 0.0025;              // tempo candidates lie 0.25 % apart
-const REPEATS = [[1, 1], [2, 1], [4, 0.8], [8, 0.6]]; // [beats, weight]
+const REPEATS = [[0.5, 0.4], [1, 1], [2, 1], [4, 1.2], [8, 1]]; // [beats, weight]
 const EVERY = 0.5;                // seconds between two looks at it
 const LEAD = 0.03;                // seconds a reading is behind the sound (it looks at the last 43 ms)
 const BELIEVE = 0.12;             // a beat this clear is followed; anything less, it just keeps counting
@@ -161,7 +163,7 @@ export class BeatEar {
     for (const v of x) power += v * v;
     if (power < 1e-6) { this.sure = 0; return; }
     const maxLag = Math.min(n - 1, Math.ceil((8 * 60 * RATE) / SLOWEST) + 1), ac = new Float32Array(maxLag + 2);
-    for (let lag = 20; lag <= maxLag; lag++) { let s = 0; for (let i = lag; i < n; i++) s += x[i] * x[i - lag]; ac[lag] = (s * n) / (n - lag) / power; }
+    for (let lag = 14; lag <= maxLag; lag++) { let s = 0; for (let i = lag; i < n; i++) s += x[i] * x[i - lag]; ac[lag] = (s * n) / (n - lag) / power; }
     let top = -1, best = 0;
     for (let c = 0; c < BPMS.length; c++) {
       const T = (60 * RATE) / BPMS[c];

@@ -20,6 +20,9 @@
 //     dark/bright), and what a section's drums ask the lasers to pulse on
 //   - sweeps: a filter opening, a falling note — the sound's brightness gliding
 //   - one-sided sounds: a lead or an effect sitting clearly left or right
+//   - notes: the moments something is struck, played or sung, to a few
+//     milliseconds, and what it was: a kick, a snare or a tone. A show can answer
+//     every one of them (auto/burst.js)
 //
 // Cheap on purpose: one 1024-point FFT per 23 ms frame (mid and side share it;
 // our own radix-2 in src/audio/fft.js, no dependency) plus two one-pole
@@ -190,7 +193,7 @@ const ENERGY = { rms: 0.22, sub: 0.15, lowmid: 0.13, mid: 0.18, hi: 0.14, air: 0
  * drops: [{ bar, t, strength }],
  * sections: [{ t, end, bar0, bar1, kind, name, energy, bright, tension,
  *              mood, group, repeat, hit, drums, pulse }],
- * sweeps, glide (see findSweeps), sides (see findSides) }
+ * sweeps, glide (see findSweeps), sides (see findSides), notes (see findNotes) }
  * `hit` = the beat slams in at the section's start; `group` = sections that
  * sound alike share a number, `repeat` = how many times it came before;
  * `drums` = how much of a beat there is (0..1) and `pulse` = the beats between
@@ -298,8 +301,8 @@ export function analyzeSong(buffer, { bpm = 120, offset = 0 } = {}) {
   const sections = findSections(bars, duration, drops);
   for (const s of sections) Object.assign(s, drumsOf(beats.filter((b) => b.t >= s.t - 0.05 && b.t < s.end - 0.05), punch, one, meter, beats));
   const { sweeps, glide } = findSweeps(F, beatLen);
-  const sides = findSides(F);
-  return { bpm, offset, meter, barLen, duration, drift: !!tracked, phase, first, bars, beats: beats.map(({ t, bass, kick, snare }) => ({ t, bass, kick, snare })), drops, sections, sweeps, glide, sides };
+  const sides = findSides(F), notes = once(buffer, 'notes', () => findNotes(F, buffer));
+  return { bpm, offset, meter, barLen, duration, drift: !!tracked, phase, first, bars, beats: beats.map(({ t, bass, kick, snare }) => ({ t, bass, kick, snare })), drops, sections, sweeps, glide, sides, notes };
 }
 
 /** Beats that wander off the BPM, from 0:00 to the end; null when the plain grid is right. */
@@ -506,6 +509,59 @@ export function findSweeps(F, beatLen = 0.5) {
 }
 
 const r3s = (v) => Math.round(v * 1000) / 1000;
+
+// ------------------------------------------------------------- notes
+
+const NOTE_GAP = 0.075;   // seconds: two onsets closer than this are one
+const NOTE_FLOOR = 0.1;   // of the song's strong onsets: weaker ones are only texture
+
+/**
+ * The notes: every moment something new sounds. Returns [{ t, kick, snare, tone,
+ * v }] in time order: how much of it is a kick (below 250 Hz), a snare or clap
+ * (1–5 kHz, noise), a tone (new notes between 130 Hz and 1.5 kHz), each 0..1 of
+ * the song's strong ones, and v, how much it stands out. t is where it is struck,
+ * to a few milliseconds (a frame is 23): light that comes late is seen.
+ */
+export function findNotes(F, buffer = null) {
+  const n = F.rms.length, tone = new Float32Array(n), T = F.tones;
+  if (n < 8) return [];
+  for (let f = 2; f < n; f++) {
+    let s = 0;
+    for (let k = 0; k < TONES; k++) { // (against its neighbours too: a singer's vibrato isn't new notes)
+      const a = f * TONES + k, p = a - TONES, q = p - TONES;
+      s += Math.max(0, T[a] - Math.max(T[p], T[q], k ? T[p - 1] : 0, k + 1 < TONES ? T[p + 1] : 0));
+    }
+    tone[f] = s;
+  }
+  const parts = { kick: F.fluxLo, snare: F.fluxMid, tone };
+  const norm = {};
+  for (const k in parts) { const ref = pct(parts[k], 0.985, 0); norm[k] = Float32Array.from(parts[k], (v) => (ref > 0 ? Math.min(1, v / ref) : 0)); }
+  const all = new Float32Array(n);
+  for (let f = 0; f < n; f++) all[f] = 0.8 * norm.kick[f] + norm.snare[f] + norm.tone[f];
+  // a peak counts when it stands out of the second around it
+  const around = rankFilter(all, Math.round(F.fps * 1.1) | 1, 0.6), out = [];
+  for (let f = 2; f < n - 1; f++) {
+    const v = all[f] - around[f];
+    if (v < NOTE_FLOOR * 2.2 || all[f] < all[f - 1] || all[f] <= all[f + 1]) continue;
+    // (an onset that falls between two frames shows in both)
+    const at = (a) => Math.max(a[f], 0.9 * a[f - 1], 0.9 * a[f + 1]), last = out[out.length - 1];
+    const note = { t: struck(buffer, F, f), kick: r3s(at(norm.kick)), snare: r3s(at(norm.snare)), tone: r3s(at(norm.tone)), v: r3s(Math.min(1, v / 1.6)) };
+    if (last && note.t - last.t < NOTE_GAP) { if (note.v > last.v) out[out.length - 1] = note; } else out.push(note);
+  }
+  return out;
+}
+
+/** Where in and around frame f the sound jumps up: the steepest rise of its level, 3 ms at a time. */
+function struck(buffer, F, f) {
+  const mid = (f + 0.5) / F.fps;
+  if (!buffer) return r3s(mid);
+  const x = buffer.getChannelData(0), sr = buffer.sampleRate, step = Math.max(16, Math.round(sr * 0.003)), from = Math.max(0, Math.round((f - 0.9) / F.fps * sr)), to = Math.min(x.length, Math.round((f + 1.1) / F.fps * sr));
+  const e = [];
+  for (let i = from; i + step <= to; i += step) { let s = 0; for (let j = i; j < i + step; j++) s += x[j] * x[j]; e.push(Math.sqrt(s / step)); }
+  let best = 0, where = -1;
+  for (let i = 2; i < e.length - 1; i++) { const d = (e[i] + e[i + 1]) - (e[i - 1] + e[i - 2]); if (d > best) { best = d; where = i; } }
+  return r3s(where < 0 ? mid : (from + where * step) / sr);
+}
 
 // ------------------------------------------------------- one-sided sounds
 

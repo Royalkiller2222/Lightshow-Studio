@@ -19,7 +19,7 @@ import { allPatterns, patternByKey, PATTERN_GROUPS, cleanText, TEXT_MAX, DEFAULT
 import { LASER_PARAMS, PARAM_BY_KEY, EASES, isAnimated, valueAt, setKey, clearKeys } from '../laser/envelopes.js';
 import { MOVES, RATES, SOUNDS, newMove } from '../laser/moves.js';
 import { CYCLE_RATES, LASER_COLORS, MAX_COLORS, defaultPalettes, newPaletteId, paletteColor } from '../laser/palettes.js';
-import { LaserFrame, buildFrame, drawFrame, drawAerial } from '../laser/frame.js';
+import { LaserFrame, buildFrame, drawFrame, drawAerial, drawFront } from '../laser/frame.js';
 import { laserParams } from '../show/ShowEngine.js';
 import { icon } from '../ui/icons.js';
 import { esc, more, hexToRgb, rgbToHex, clamp, prefs } from '../ui/dom.js';
@@ -29,7 +29,7 @@ import { timingHtml, showTiming, timingInput, timingDone } from './cueTiming.js'
 const FPS_CHOICES = [10, 12, 15, 20, 24, 25, 30, 50, 60];
 const BASIC = ['size', 'brightness', 'rotZ', 'posX', 'posY'];
 const ADVANCED = ['rotX', 'rotY', 'points', 'scan'];
-const SOURCES = [['fixed', 'One colour'], ['pick', 'From a palette'], ['cycle', 'Palette, on the beat']];
+const SOURCES = [['fixed', 'One colour'], ['pick', 'From a palette'], ['blend', 'One into another'], ['cycle', 'Palette, on the beat']];
 
 const opt = (list, cur) => list.map(([k, l]) => `<option value="${esc(k)}"${String(k) === String(cur) ? ' selected' : ''}>${esc(l)}</option>`).join('');
 const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 0.012);
@@ -160,6 +160,7 @@ export class LaserCueView {
     if ((k = at('move'))) { this._toggleMove(k); return; }
     if ((k = at('dir'))) { this._turnRound(k); return; }
     if ((k = at('swatch')) !== undefined && this.cue.colorRef) { this._each((c) => { if (c.colorRef) c.colorRef.index = +k; }); this._paletteEdited(true); this.$(`[data-swatch="${k}"]`)?.focus(); return; }
+    if ((k = at('swatchto')) !== undefined && this.cue.colorRef) { this._each((c) => { if (c.colorRef) c.colorRef.to = +k; }); this._paletteEdited(true); this.$(`[data-swatchto="${k}"]`)?.focus(); return; }
     if ((k = at('key'))) { this._keyParam(k); return; }
     if ((k = at('pick')) && this.d.isPro()) { this._pickParam(k); return; }
     const act = at('act');
@@ -298,7 +299,7 @@ export class LaserCueView {
       const v = on[m.key];
       const amount = m.noAmount ? '' : `<input type="range" min="0.05" max="1" step="0.05" value="${v.amount}" data-mv="${m.key}" data-f="amount" aria-label="${m.label}: how much" title="How much" />`;
       const often = m.sound ? `<select data-mv="${m.key}" data-f="to" aria-label="What it follows">${opt(SOUNDS.map((s) => [s.key, s.label]), v.to)}</select>`
-        : `<select data-mv="${m.key}" data-f="every" aria-label="${m.label}: how often" title="How often">${opt(RATES.filter((r) => m.rates.includes(r.key)).map((r) => [r.key, m.everyLabel ? `${m.everyLabel} ${r.label[0].toLowerCase()}${r.label.slice(1)}` : r.label]), v.every)}</select>`;
+        : !m.rates ? '' : `<select data-mv="${m.key}" data-f="every" aria-label="${m.label}: how often" title="How often">${opt(RATES.filter((r) => m.rates.includes(r.key)).map((r) => [r.key, m.everyLabel ? `${m.everyLabel} ${r.label[0].toLowerCase()}${r.label.slice(1)}` : r.label]), v.every)}</select>`;
       return `<div class="mv-row${m.noAmount ? ' wide' : ''}" title="${esc(m.hint)}"><span class="name">${esc(m.short || m.label)}</span>${amount}<span class="mv-end">${often}${m.dir ? dirBtn(m.key, v.dir < 0) : ''}</span></div>`;
     }).join('');
     this._flowText();
@@ -373,7 +374,8 @@ export class LaserCueView {
   }
 
   /**
-   * One colour, one colour of a palette, or a palette stepping on the beat.
+   * One colour, one colour of a palette, one turning into another while the clip
+   * lasts, or a palette stepping on the beat.
    * Also edits the chosen palette (name, colours) — palettes belong to the
    * show, so every cue using one changes with it.
    */
@@ -387,7 +389,11 @@ export class LaserCueView {
     const row = (label, ctl) => `<label class="prop"><span class="name">${label}</span><span class="ctl">${ctl}</span></label>`;
     const n = pal.colors.length, cur = ref.index % n; // the chosen colour, or where a cycle starts
     let html = row('Palette', `<select data-pal="palette" aria-label="Palette">${opt([...this.d.engine.palettes.map((p) => [p.id, p.name]), ['__new', 'New palette…']], pal.id)}</select>`);
-    html += `<div class="pal-swatches" role="group" aria-label="${ref.mode === 'cycle' ? 'Colour it starts on' : 'Palette colour'}">${pal.colors.map((c, i) => `<button type="button" class="pal-sw${i === cur ? ' on' : ''}" data-swatch="${i}" style="background:${rgbToHex(c)}" title="${ref.mode === 'cycle' ? 'Start on this colour' : 'Use this colour'}" aria-label="Colour ${i + 1}"></button>`).join('')}</div>`;
+    const swatches = (attr, on, label, title) => `<div class="pal-swatches" role="group" aria-label="${label}">${pal.colors.map((c, i) => `<button type="button" class="pal-sw${i === on ? ' on' : ''}" data-${attr}="${i}" style="background:${rgbToHex(c)}" title="${title}" aria-label="Colour ${i + 1}"></button>`).join('')}</div>`;
+    if (ref.mode === 'blend') {
+      const line = (label, ctl) => `<div class="prop"><span class="name">${label}</span><span class="ctl">${ctl}</span></div>`; // (not a <label>: a click beside a swatch would press it)
+      html += line('Starts as', swatches('swatch', cur, 'Colour it starts as', 'Start as this colour')) + line('Turns into', swatches('swatchto', (ref.to ?? 0) % n, 'Colour it turns into', 'Turn into this colour'));
+    } else html += swatches('swatch', cur, ref.mode === 'cycle' ? 'Colour it starts on' : 'Palette colour', ref.mode === 'cycle' ? 'Start on this colour' : 'Use this colour');
     if (ref.mode === 'cycle') {
       html += row('Changes', `<select data-pal="every" aria-label="How often the colour changes">${opt(CYCLE_RATES.map((r) => [r.key, r.label]), ref.every)}</select>`);
       html += row('Blend', `<input type="checkbox" class="switch" data-pal="fade" ${ref.fade ? 'checked' : ''} /><span class="muted small">fade from colour to colour</span>`);
@@ -420,7 +426,7 @@ export class LaserCueView {
       } else {
         if (!engine.palettes.length) engine.palettes.push(...defaultPalettes());
         const first = cue.colorRef?.palette || engine.palettes[0].id;
-        this._each((c) => { c.colorRef = { ...(c.colorRef || { palette: first, index: 0, every: 1, fade: false }), mode: el.value }; });
+        this._each((c) => { c.colorRef = { ...(c.colorRef || { palette: first, index: 0, every: 1, fade: false }), mode: el.value }; if (el.value === 'blend') c.colorRef.to ??= c.colorRef.index + 1; }); // (into the next one, to begin with)
       }
       this._paletteEdited(false);
       return;
@@ -453,8 +459,7 @@ export class LaserCueView {
     if (!pal) return;
     const i = +el.dataset.palCol;
     pal.colors[i] = hexToRgb(el.value);
-    const sw = this.$(`[data-swatch="${i}"]`);
-    if (sw) sw.style.background = el.value;
+    for (const sw of this.el.querySelectorAll(`[data-swatch="${i}"], [data-swatchto="${i}"]`)) sw.style.background = el.value;
     this.d.onTint();
   }
 
@@ -607,6 +612,6 @@ export class LaserCueView {
     const { p, opts } = this.d.engine.moment(cue, pat, time, beat, this.d.levels(time));
     buildFrame(this._frame, pat, p, null, opts);
     ctx.globalCompositeOperation = 'lighter';
-    (pat.group === 'beams' ? drawAerial : drawFrame)(ctx, this._frame, c.width, c.height);
+    ({ beams: drawAerial, rays: drawFront }[pat.group] ?? drawFrame)(ctx, this._frame, c.width, c.height);
   }
 }

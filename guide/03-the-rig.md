@@ -26,7 +26,7 @@ room.
 | **Cold spark** | A fountain of sparks |
 | **Podium (prop)** | A riser for the DJ; no light |
 
-> A show made from a song comes with its own lasers. Pick how many in the bar
+> A show made from a song comes with its own lasers. Pick where they stand in the bar
 > over the 3D view, or move them around here.
 
 ## Moving and turning

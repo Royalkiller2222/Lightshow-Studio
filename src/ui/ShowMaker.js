@@ -6,19 +6,22 @@
 
 import { icon } from './icons.js';
 import { esc } from './dom.js';
-import { INTENSITIES, MOODS } from '../auto/director.js';
+import { INTENSITIES, MOODS, STYLES } from '../auto/director.js';
 import { LASER_COUNTS } from '../core/rigs.js';
 
 export class ShowMaker {
   /**
-   * deps: getSettings() / setSettings(s) (the Auto settings), remake(),
-   *       lasers() -> how many (null: a rig of your own, don't touch it),
+   * deps: getSettings() / setSettings(s) (the Auto settings; not an undo step:
+   *       the remake() that follows is, with them in it), remake(),
+   *       lasers() -> how many across the stage, or 'middle' (null: a rig of your
+   *       own, don't touch it),
    *       setLasers(n), onMore()
    */
   constructor(root, deps) {
     this.d = deps;
     this.el = document.createElement('div');
     this.el.className = 'vo-make float';
+    this.el.dataset.wsOnly = 'program'; // (it changes what is on the timeline)
     this.el.hidden = true;
     this.el.setAttribute('role', 'group');
     this.el.setAttribute('aria-label', 'Your Auto show');
@@ -29,10 +32,13 @@ export class ShowMaker {
       if (b.dataset.act === 'close') this.hide();
       else if (b.dataset.act === 'more') this.d.onMore();
       else if (b.dataset.act === 'again') this.d.remake();
+      else if (b.dataset.style) this._set({ style: b.dataset.style });
       else if (b.dataset.energy) this._set({ intensity: b.dataset.energy });
-      else if (b.dataset.lasers) { this.d.setLasers(Number(b.dataset.lasers)); this.d.remake(); this.render(); }
     });
-    this.el.addEventListener('change', (e) => { if (e.target.dataset.role === 'mood') this._set({ mood: e.target.value }); });
+    this.el.addEventListener('change', ({ target: t }) => {
+      if (t.dataset.role === 'mood') this._set({ mood: t.value });
+      else if (t.dataset.role === 'lasers') { this.d.setLasers(Number(t.value)); this.d.remake(); this.render(); }
+    });
   }
 
   get isOpen() { return !this.el.hidden; }
@@ -49,20 +55,22 @@ export class ShowMaker {
   /** (Called after every edit: it only draws when what it shows has changed.) */
   render() {
     if (this.el.hidden) { this._sig = ''; return; }
-    const s = this.d.getSettings(), n = this.d.lasers(), sig = [this.title, s.mood, s.intensity, n].join('|');
+    const s = this.d.getSettings(), n = this.d.lasers(), sig = [this.title, s.style, s.mood, s.intensity, n].join('|');
     if (sig === this._sig) return;
     this._sig = sig;
+    this.el.classList.toggle('many', typeof n === 'number'); // (one control more)
     const focused = this.el.contains(document.activeElement) ? document.activeElement.dataset : null;
     const seg = (label, items) => `<span class="mk-l">${label}</span><div class="seg" role="group" aria-label="${label}">${items}</div>`;
     this.el.innerHTML = `
         <b class="mk-t" title="Try things: the show is made again while you watch. Then click any clip on the timeline to change it.">${icon('sparkles', 'sm')}<span>${esc(this.title)}</span></b>
+        ${seg('Lasers', STYLES.map((x) => `<button type="button" data-style="${x.key}" aria-pressed="${x.key === s.style}" title="${esc(`${x.label}. ${x.hint}`)}">${esc(x.short)}</button>`).join(''))}
+        ${typeof n === 'number' ? `<select data-role="lasers" aria-label="How many lasers" title="How many lasers stand across the stage">${LASER_COUNTS.map((c) => `<option value="${c}"${c === n ? ' selected' : ''}>${c} laser${c === 1 ? '' : 's'}</option>`).join('')}</select>` : ''}
         <label class="mk-l" for="mk-mood">Mood</label><select id="mk-mood" data-role="mood">${MOODS.map((m) => `<option value="${m.key}"${m.key === s.mood ? ' selected' : ''}>${esc(m.label)}</option>`).join('')}</select>
         ${seg('Energy', INTENSITIES.map((i) => `<button type="button" data-energy="${i.key}" aria-pressed="${i.key === s.intensity}">${esc(i.label)}</button>`).join(''))}
-        ${n ? seg('Lasers', LASER_COUNTS.map((c) => `<button type="button" data-lasers="${c}" aria-pressed="${c === n}" title="${c} laser projector${c === 1 ? '' : 's'}">${c}</button>`).join('')) : ''}
         <button type="button" class="btn sm" data-act="again" title="Make a different show with the same choices (Ctrl+Z brings this one back)">${icon('rotate', 'sm')}New take</button>
         <button type="button" class="btn sm ghost" data-act="more" title="Every setting, and the parts of the song it found">More…</button>
         <button type="button" class="btn ghost icon sm mk-x" data-act="close" title="Done: hide this bar (Auto show brings it back)" aria-label="Hide">${icon('x', 'sm')}</button>`;
     // keep the keyboard where it was
-    if (focused) for (const k of ['energy', 'lasers', 'act', 'role']) if (focused[k]) this.el.querySelector(`[data-${k}="${focused[k]}"]`)?.focus();
+    if (focused) for (const k of ['style', 'energy', 'act', 'role']) if (focused[k]) this.el.querySelector(`[data-${k}="${focused[k]}"]`)?.focus();
   }
 }

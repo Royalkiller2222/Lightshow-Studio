@@ -15,10 +15,12 @@ start screen does the same, and brings its own lasers.) A bar appears over the
 
 ![The bar for trying out versions](img/maker-bar.png)
 
+- **Lasers**: **Middle** or **Stage**, two different kinds of show (see below).
+  With Stage you also choose how many. Auto only moves lasers the app put there
+  itself; it leaves your own where they are.
 - **Mood**: From the music, Euphoric, Dark, Dreamy or Aggressive. It sets the
-  colours, the kind of patterns and the pace.
+  colours and the pace.
 - **Energy**: Calm, Balanced or Wild.
-- **Lasers**: how many (only for a rig the app made; it leaves your own alone).
 - **New take**: another show with the same choices.
 - **More…**: every setting, and the song map (see below).
 
@@ -26,7 +28,34 @@ Each click makes the whole show again while the song plays on. It **replaces
 the Auto tracks**, including changes you made on them. Other tracks stay as they
 are, and **Ctrl+Z** brings the last version back.
 
-### What it writes
+### Middle: rays, right in front of you
+
+![A show from the middle](img/middle.webp)
+
+Six lasers stand close together, straight ahead of you. All you see are beams,
+from one point to the edge of the picture, so all of the show is movement:
+
+- Auto finds the sounds that come back in every bar and gives each one a
+  gesture. On the snare every laser lights up at once; the sounds in between are
+  thrown up, down or to the sides; and between them it is dark.
+- **Quiet parts** get a throw for each sound that stands out, over slow stars that
+  turn against each other. **A build** turns faster and faster and closes into
+  one point. Then comes **a moment of darkness**, and the drop opens with
+  everything at once.
+- When a sound rises, two arms of light rise with it until they meet. When a
+  sound plays on one side only, light is thrown to that side.
+- When a part of the song comes back, its gestures come back too, mirrored and
+  with the colours swapped.
+
+The clips lie on four tracks, **Auto 1** to **Auto 4**, each for some of the
+lasers. It works with your own lasers as well, best with six that stand close
+together and look at the audience.
+
+### Stage: sheets, tunnels and shapes
+
+![The same song across the stage](img/stage.webp)
+
+One to six lasers stand across the stage.
 
 - One track called **Auto** plays on all lasers. **Auto left** and **Auto
   right** above it are for the lasers at the sides, where they should do
@@ -68,21 +97,21 @@ changes are saved with the show and belong to that song.
 
 | Setting | What it does |
 | --- | --- |
-| **Mood** | As in the bar |
+| **Mood**, **Lasers** | As in the bar |
 | **Intensity** | Calm, Balanced or Wild: how much happens and how often it changes |
-| **Change** | How long a pattern stays: with the music, or a fixed number of bars |
-| **Colours** | **By mood** (Sunrise, Acid, Dream, Deep), or one of your palettes |
-| **Patterns** | Which groups it may use, and your imported ones |
-| **Side parts** | In the big moments the lasers at the sides frame the picture or answer each other. Off: all lasers always do the same |
-| **Follow sweeps** | The pictures glide up and down with sweeps in the sound (the line under the chart) |
-| **Follow sides** | Sounds on one side get an answer from that side (the ticks under the chart) |
+| **Change** | How long a pattern stays: with the music, or a fixed number of bars (Stage only) |
+| **Colours** | **By mood** (each mood has colours of its own), or one of your palettes |
+| **Patterns** | Which groups it may use, and your imported ones (Stage only) |
+| **Side parts** | In the big moments the lasers at the sides frame the picture or answer each other. Off: all lasers always do the same (Stage only) |
+| **Follow sweeps** | The light rises and falls with sweeps in the sound (the line under the chart) |
+| **Follow sides** | Sounds on one side get an answer on that side (the ticks under the chart) |
 | **Markers** | A marker for each part of the song |
 
-Left and right are the audience's. With three or more lasers, the outer ones
-are "the sides" and the inner ones carry the main picture.
+Left and right are the audience's. With three or more lasers on a stage, the
+outer ones are "the sides" and the inner ones carry the main picture.
 
 If you [imported a pattern](09-importing.md#ilda-laser-files), such as your
-logo, most Auto shows bring it on once or twice in a big moment, in its own
+logo, most Stage shows bring it on once or twice in a big moment, in its own
 colours. Untick **Imported** if you don't want that.
 
 ## Live Auto
@@ -99,7 +128,8 @@ In **Live**, click the **Auto** pad or press **A** to hand the lasers over.
 - **Sound input**: a microphone or line-in, for a DJ or a band. It finds the
   beat by ear (the pad shows the tempo it hears) and goes by how loud and how
   full the music is: a few beams when it's quiet, everything when it drops. Give
-  it ten seconds or so to find the beat.
+  it ten seconds or so to find the beat. With **Lasers: Middle** it also learns
+  which sounds come back in every bar, and throws its light right on them.
 
 While Auto is on it plays **instead of your laser tracks**. Looks for the lights
 go on as before. **Write a show from the song…** puts the show on the timeline,

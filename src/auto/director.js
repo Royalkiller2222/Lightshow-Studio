@@ -29,9 +29,15 @@
 // Moves count the song's beats. A band that doesn't keep one tempo (an.drift)
 // would slide off them, so there the lasers follow the sound instead.
 //
+// That is the style for lasers across a stage. When they all stand in the middle,
+// right in front of you, there are no pictures to see, only rays: burst.js writes
+// that one (settings.style 'middle'), with the moods and colours from here.
+//
 // Pure logic, no DOM, no Three.js — Node-testable. Same song + settings + seed
 // = same show.
 
+import { burstShow } from './burst.js';
+import { LiveRays } from './liverays.js';
 import { allPatterns } from '../laser/patterns.js';
 import { paletteColor } from '../laser/palettes.js';
 
@@ -77,6 +83,12 @@ export const LOOKS = {
   heart: { light: 2, fam: 'wave', feel: 'euphoric dreamy', dance: ['turn'] },
 };
 
+/** Where the lasers stand, and with that how Auto writes for them. */
+export const STYLES = [
+  { key: 'middle', label: 'From the middle', short: 'Middle', hint: 'All lasers in front of you: rays from one point, every note a gesture' },
+  { key: 'stage', label: 'Across the stage', short: 'Stage', hint: 'Lasers side by side at the back: pictures and sheets of light over the crowd' },
+];
+
 export const INTENSITIES = [
   { key: 'calm', label: 'Calm' },
   { key: 'balanced', label: 'Balanced' },
@@ -112,6 +124,16 @@ export const MOOD_PALETTES = {
   dreamy: { id: 'mood-dreamy', name: 'Dream', colors: [[0.55, 0.35, 1], [0.15, 0.9, 0.85], [1, 0.4, 0.8], [0.5, 0.75, 1]] },
   dark: { id: 'mood-dark', name: 'Deep', colors: [[0.55, 0, 1], [1, 0, 0.15], [0.05, 0.1, 1], [0.35, 0, 0.6]] },
 };
+/**
+ * The same for rays, where every colour has its job: two neighbours carry the show (a
+ * deep one, a bright one), the third is what a hit starts in, the fourth answers.
+ */
+export const RAY_PALETTES = {
+  euphoric: { id: 'rays-euphoric', name: 'Neon', colors: [[0, 0.3, 1], [0.03, 0.85, 1], [0.72, 1, 0.12], [1, 0.05, 0.72]] },
+  aggressive: { id: 'rays-aggressive', name: 'Voltage', colors: [[0, 0.27, 1], [0.05, 0.75, 1], [1, 1, 1], [0.45, 1, 0.05]] },
+  dreamy: { id: 'rays-dreamy', name: 'Deep sea', colors: [[0, 0.28, 1], [0.03, 0.82, 1], [0.45, 1, 0.75], [0.62, 0.12, 1]] },
+  dark: { id: 'rays-dark', name: 'Midnight', colors: [[0, 0.13, 1], [0.4, 0.06, 1], [1, 0.12, 0.6], [1, 0.03, 0.08]] },
+};
 
 /** How a mood directs: how fast things move (in octaves: +1 = twice as fast), how bright, how long a look holds. */
 const MOOD_STYLE = {
@@ -123,6 +145,7 @@ const MOOD_STYLE = {
 const PUSH = { calm: { amount: 0.6, speed: -1, hold: 2 }, balanced: { amount: 1, speed: 0, hold: 1 }, wild: { amount: 1.35, speed: 1, hold: 0.5 } };
 
 export const AUTO_DEFAULTS = {
+  style: 'stage',         // a STYLES key
   intensity: 'balanced',
   every: 'auto',
   palette: 'auto',        // a palette id, or 'auto' = by mood
@@ -142,6 +165,7 @@ export function normalizeAutoSettings(s) {
   if (!s || typeof s !== 'object') return structuredClone(d);
   const groups = Array.isArray(s.groups) ? s.groups.filter((g) => AUTO_GROUPS.some((x) => x.key === g)) : d.groups;
   return {
+    style: STYLES.some((x) => x.key === s.style) ? s.style : d.style,
     intensity: INTENSITIES.some((x) => x.key === s.intensity) ? s.intensity : d.intensity,
     every: CHANGE_RATES.some((x) => x.key === s.every) ? s.every : d.every,
     palette: typeof s.palette === 'string' ? s.palette : d.palette,
@@ -269,12 +293,12 @@ const pale = (c) => Math.min(...c) > 0.45 * Math.max(...c);
  * their first one.
  */
 class Wardrobe {
-  constructor({ palettes, settings, rand }) { this.pals = palettes; this.s = settings; this.rand = rand; this.added = []; this.of = new Map(); }
+  constructor({ palettes, settings, rand, moods = MOOD_PALETTES }) { this.pals = palettes; this.s = settings; this.rand = rand; this.moods = moods; this.added = []; this.of = new Map(); }
 
   palette(mood) {
     const own = this.s.palette !== 'auto' && this.pals.find((p) => p.id === this.s.palette);
     if (own) return own;
-    const m = MOOD_PALETTES[mood], have = [...this.pals, ...this.added].find((p) => p.id === m.id);
+    const m = this.moods[mood], have = [...this.pals, ...this.added].find((p) => p.id === m.id);
     if (have) return have;
     const p = structuredClone(m);
     this.added.push(p);
@@ -319,18 +343,22 @@ function phrases(b0, b1, per) {
  * Pregenerate: the analysis -> clips.
  * rig: { sides (are there lasers left and right?), middle (is there one on
  * neither side?) }, as core/rigs.js stageSides says. leanSign: −1 when a single
- * projector's Position X runs against the audience's left → right.
+ * projector's Position X runs against the audience's left → right. rig.voices: how
+ * many groups of lasers can draw something of their own (style 'middle').
  * Returns { cues: [{ lane, pattern, start, duration, params, moves?, anim?,
  *           colorRef, fadeIn?, fadeOut? }], markers: [{ t, name }],
  *           palettes: [palettes the show doesn't have yet but the cues use],
- *           sections: [{ t, name }], followed: { sweeps, sides } (how many) }.
+ *           sections: [{ t, name }], followed: { sweeps, sides } (how many),
+ *           lanes: the lanes, top first }.
  * Times in seconds. lane 'all' is the main track, for every laser; 'left' and
- * 'right' go on tracks above it and win their side's lasers while they last.
+ * 'right' go on tracks above it and win their side's lasers while they last. (Style
+ * 'middle': 'v0' to 'v3'; which lasers each is for: core/rigs.js RAY_GROUPS.)
  */
 export function generateShow(an, settings, { palettes = [], rig = { sides: false, middle: true }, seed = 1, leanSign = 1 } = {}) {
   const s = normalizeAutoSettings(settings);
   const rand = rng(seed), push = PUSH[s.intensity];
-  const cast = new Casting(s, rand), dress = new Wardrobe({ palettes, settings: s, rand });
+  const rays = s.style === 'middle';
+  const cast = new Casting(s, rand), dress = new Wardrobe({ palettes, settings: s, rand, moods: rays ? RAY_PALETTES : MOOD_PALETTES });
   const sides = s.alternate && rig.sides, followed = { sweeps: 0, sides: 0 };
   const secs = an.sections, bars = an.bars, meter = an.meter || 4, beatLen = 60 / (an.bpm || 120);
   const cues = [];
@@ -360,6 +388,17 @@ export function generateShow(an, settings, { palettes = [], rig = { sides: false
     const known = [secs[i - 1], next].filter((q) => q && q.kind !== 'build').map((q) => dress.of.get(`${q.group}|${moodOf(q)}`));
     return dress.colours(x.group, moodOf(x), known);
   };
+
+  const sections = secs.map((x) => ({ t: r3(x.t), name: x.name })), markers = s.markers ? sections : [];
+  if (rays) {
+    // everybody keeps their job; from one group of sections to the next the two that carry it change places
+    const jobs = (i) => {
+      const x = secs[i].kind === 'build' && secs[i + 1] ? secs[i + 1] : secs[i], pal = dress.palette(moodOf(x)), k = (j) => j % pal.colors.length, turn = x.group % 2 === 1;
+      return { pal, a: k(turn ? 1 : 0), b: k(turn ? 0 : 1), c: k(2), d: k(3) };
+    };
+    const show = burstShow(an, { s, rand, dice: rng, style: (sec) => MOOD_STYLE[moodOf(sec)], colours: jobs, voices: rig.voices || 1, right: -leanSign });
+    return { ...show, markers, palettes: dress.added, sections };
+  }
 
   const story = new Map(); // group -> the looks it wore, phrase by phrase
   let prev = null, dir = 1; // the pattern on the main track just before
@@ -487,8 +526,7 @@ export function generateShow(an, settings, { palettes = [], rig = { sides: false
   // the song ends, whatever it was doing: so does the light
   for (const c of cues) if (!c.fadeOut && c.start + c.duration > an.duration - 0.5) c.fadeOut = r3(Math.min(3, c.duration * 0.4));
   cues.sort((x, y) => x.start - y.start || (x.lane < y.lane ? -1 : x.lane > y.lane ? 1 : 0));
-  const sections = secs.map((x) => ({ t: r3(x.t), name: x.name }));
-  return { cues, markers: s.markers ? sections : [], palettes: dress.added, sections, followed };
+  return { cues, markers, palettes: dress.added, sections, followed, lanes: ['left', 'right', 'all'] };
 }
 
 /**
@@ -638,10 +676,13 @@ export class LiveDirector {
     this.changes = 0;
     this.lanes = null;     // per projector: 0 left, 1 right, anything else the main picture (set by the app)
     this.leanSign = 1;     // −1: the single projector's Position X runs against the audience's left → right
+    this.tracks = null;    // which projectors each of the four tracks of rays is for (core/rigs.js rayTracks; set by the app)
+    this.voices = 1;       // …and how many groups of projectors that are
+    this.clock = 0;        // seconds it has been improvising: the time its own clips count in
     this.side = null;      // 'L' | 'R' while a sound sits on one side
     this.glide = 0;        // −1..1: where sweeps have taken the pictures (Position Y)
     this.show = null;      // the loaded song's own show (see follow): { cues, sections }
-    this._now = null;      // its clips right now: [main, left, right]
+    this._now = null;      // its clips right now, by lane
     this._ears = { bass: new Ear(), mid: new Ear(), high: new Ear() };
     this._slow = 0.5;      // ~3 s loudness: picks the tier
     this._fast = 0.5;      // ~0.2 s: catches drops
@@ -659,20 +700,26 @@ export class LiveDirector {
     this._sideT = 0;
     this._cues = [this._cue(0), this._cue(1), this._cue(2)]; // main, left, right
     this._pals = palettes; // the show's palettes
+    this._rays = new LiveRays(this.rand); // style 'middle'
     this._change();
   }
 
   /**
    * The show to run while its song plays: what generateShow() returned (null:
-   * improvise). palettes: the show's, to look its colours up in.
+   * improvise). palettes: the show's, to look its colours up in; tracks: which
+   * projectors each of the lanes v0, v1… is for (core/rigs.js rayTracks).
    */
-  follow(show, palettes = []) {
+  follow(show, palettes = [], tracks = []) {
     this._now = null;
     this.show = null;
     if (!show?.cues.length) return;
     const all = [...palettes, ...show.palettes];
     // a generated clip only says what is special about it: complete it, so it can be drawn as it is
-    this.show = { sections: show.sections, cues: show.cues.map((c, i) => ({ ...c, id: `auto-s${i}`, kind: 'laser', params: { ...PLAIN, ...c.params, color: paletteColor(all, c.colorRef) || PLAIN.color }, colorRef: null })) };
+    const whole = (c, i) => {
+      const from = paletteColor(all, c.colorRef) || PLAIN.color, anim = c.colorRef?.mode === 'blend' ? { ...c.anim, color: { ease: 'out', keys: [{ t: 0, v: from }, { t: 1, v: paletteColor(all, c.colorRef, 0, 1) || from }] } } : c.anim;
+      return { ...c, id: `auto-s${i}`, kind: 'laser', params: { ...PLAIN, ...c.params, color: from }, colorRef: null, ...(anim ? { anim } : {}) };
+    };
+    this.show = { sections: show.sections, lanes: show.lanes, tracks, cues: show.cues.map(whole) };
   }
 
   /** How loud it is now, 0..1 (the meter in the Live panel). */
@@ -710,6 +757,17 @@ export class LiveDirector {
     this._bars = 0;
   }
 
+  /** The time its clips are in: the song's while it runs that song's own show, else its own. */
+  at(time) { return this._now ? time : this.clock; }
+
+  /** The four colours rays are thrown in now. */
+  get _rayColours() {
+    const mood = this.settings.mood !== 'auto' ? this.settings.mood : MOOD_BY_TIER[this.tier], key = `${mood}|${this.settings.palette}|${this._pals.length}`;
+    if (key !== this._rayKey) { this._rayKey = key; this._rayPal = new Wardrobe({ palettes: this._pals, settings: this.settings, rand: this.rand, moods: RAY_PALETTES }).palette(mood); }
+    const all = this._rayPal.colors;
+    return [0, 1, 2, 3].map((k) => all[k % all.length]);
+  }
+
   /** Bars per change right now. */
   get every() {
     const s = this.settings;
@@ -717,7 +775,7 @@ export class LiveDirector {
   }
 
   /** The pattern on the main track now (the Live panel names it). */
-  get patterns() { const n = this._now; return n ? [n[0]?.pattern, (n[1] || n[2] || n[0])?.pattern] : [this._cues[0].pattern, this._cues[1].pattern]; }
+  get patterns() { const n = this._now; return n ? [this._main?.pattern, (n.left || n.right || this._main)?.pattern] : [this._cues[0].pattern, this._cues[1].pattern]; }
 
   /**
    * beat: song beat number (float); time: the song's time in seconds while it
@@ -742,6 +800,10 @@ export class LiveDirector {
     this._slow += (loud - this._slow) * k(3);
     this._fast += (loud - this._fast) * k(0.2);
     this._bass = Math.max(bass, this._bass * Math.exp(-dt / 0.12));
+    this.clock += dt;
+    const last = this._lastBeat ?? beat, pace = dt > 0 ? (beat - last) / dt : 0; // beats a second, as they come in
+    this._lastBeat = beat;
+    if (pace > 0.5 && pace < 6) this._pace = this._pace ? this._pace + (pace - this._pace) * k(1) : pace;
     this._cool = Math.max(0, this._cool - dt);
     if (this.show && time != null) { this._play(time); return; } // it knows this song: no need to guess
     this._now = null;
@@ -793,14 +855,17 @@ export class LiveDirector {
       c.params.posY = this.glide * SWEEP_DEPTH[s.intensity];
       c.params.posX = this._leanX;
     });
+    if (s.style === 'middle') this._rays.update({ bands: lost ? null : b, beat, beatLen: 1 / (this._pace || 2), tier: this.tier, clock: this.clock, dt, colours: this._rayColours, intensity: s.intensity, voices: this.voices });
   }
 
   /** The loaded song's show at `time`: the clip on each track. */
   _play(time) {
-    const now = [null, null, null];
-    for (const c of this.show.cues) if (time >= c.start && time < c.start + c.duration) now[{ all: 0, left: 1, right: 2 }[c.lane]] = c;
-    if (this._now && now[0] !== this._now[0]) this.changes++;
+    const now = {};
+    let main = null; // the picture on every laser, or, where each group has its own, the newest one
+    for (const c of this.show.cues) if (time >= c.start && time < c.start + c.duration) { now[c.lane] = c; if (c.lane !== 'left' && c.lane !== 'right') main = c; }
+    if (this._now && main !== this._main) this.changes++;
     this._now = now;
+    this._main = main;
     this._part = this.show.sections.filter((x) => time >= x.t).pop()?.name || '';
   }
 
@@ -810,7 +875,14 @@ export class LiveDirector {
    */
   cueFor(i) {
     const lane = this.settings.alternate && this.two ? this.lanes[i] : -1, side = lane === 0 ? 1 : lane === 1 ? 2 : 0;
-    if (this._now) return (side && this._now[side]) || this._now[0];
+    if (this._now) {
+      const own = this.show.lanes.filter((l) => l[0] === 'v' && this.show.tracks[+l.slice(1)]?.includes(i)).map((l) => this._now[l]); // (the uppermost first)
+      return own.length ? own.find(Boolean) ?? null : (side && this._now[side === 1 ? 'left' : 'right']) || this._now.all || null;
+    }
+    if (this.settings.style === 'middle') {
+      for (let k = 3; k >= 0; k--) { const c = this._rays.at(k, this.clock); if (c && (!this.tracks || this.tracks[k].includes(i))) return c; } // (the uppermost first)
+      return null;
+    }
     if (!side) return this._cues[0];
     if (this.side) return this.side === (side === 1 ? 'L' : 'R') ? this._cues[side] : this._cues[0];
     if (this.tier < 2 || this._look === 1) return this._cues[0];

@@ -12,6 +12,10 @@
 //                         so lines can fade in and out at the edges
 //   - built-in, text:    `text: true` — strokes come from the cue's text
 //                         through a 14-segment vector font (textStrokes)
+//   - built-in, rays:    `opens: true` — beams around the middle, made for
+//                         standing in front of the lasers. From there a beam
+//                         shows where it points, not how far out, so these
+//                         don't grow with Size: they open (flow(u, open))
 //   - imported (ILDA):   `frames` (a list of stroke lists, played at `fps`),
 //                         `colored: true` — points carry their own colour as
 //                         [x, y, r, g, b]; the cue colour tints them
@@ -165,6 +169,52 @@ const DOTS = [];
 for (let y = -0.8; y <= 0.81; y += 0.4) for (let x = -0.8; x <= 0.81; x += 0.4) DOTS.push([x, y]);
 const dotFlow = (() => { const st = beams(DOTS.map((p) => [...p])); return (u) => { st.forEach((s, i) => { const v = 0.5 + 0.5 * Math.sin(TAU * (u + frac(Math.sin(i * 12.9898) * 43758.5453))); s.w = 0.06 + 0.94 * v * v; }); return st; }; })();
 
+// ---- rays: beams that open around the middle like a flower (see `opens` at the top)
+const OUT = 0.9;                  // how far from the middle they point
+const DEG = Math.PI / 180;
+/** count beams; where(i, u, open, stroke) -> the direction beam i points in, from straight up to the right. */
+function rays(count, where) {
+  const st = beams(reuse(count));
+  return (u, open = 1) => {
+    st.forEach((s, i) => { const a = where(i, u, open, s); s[0][0] = Math.sin(a) * OUT; s[0][1] = Math.cos(a) * OUT; });
+    return st;
+  };
+}
+/** Opens and closes with the flow: all the way at 0, a third of it half a cycle later. */
+const bloom = (u) => 0.67 + 0.33 * Math.cos(TAU * u);
+/**
+ * `arms` bundles of `n` beams around the middle. Shut (Size 0) each is one line, at
+ * Size 2 they have opened so far that all the beams stand evenly around: a star.
+ */
+const arms = (count, n, full = (TAU / count) * ((n - 1) / n)) => rays(count * n, (i, u, open) => {
+  const across = n > 1 ? (i % n) / (n - 1) - 0.5 : 0; // −0.5 .. 0.5, over the bundle
+  return (Math.floor(i / n) / count) * TAU + across * full * Math.min(1, (open * bloom(u)) / 2);
+});
+const archFlow = arms(1, 9, 180 * DEG);
+// two bundles that part to the left and the right
+const wingsFlow = rays(10, (i, u, open) => { const o = open * bloom(u); return (i < 5 ? -1 : 1) * (55 * DEG * o + ((i % 5) / 4 - 0.5) * 34 * DEG * o); });
+// 8 pairs whose halves keep swapping places: they weave through each other
+const starFlow = rays(16, (i, u, open) => (Math.floor(i / 2) / 8) * TAU + ((i % 2) - 0.5) * (TAU / 16) * Math.min(1.6, open) * Math.cos(TAU * u));
+// pairs that rise in the middle and fall to both sides, one after the other
+const fountainFlow = rays(16, (i, u, open, s) => {
+  const q = frac(u + (i >> 2) / 4), side = i & 1 ? 1 : -1, o = 1 - (1 - q) ** 2.2;
+  s.w = edgeFade(q, 0.12);
+  return side * (4 + 84 * o * Math.min(2, open) + (i & 2 ? 7 * o : 0)) * DEG;
+});
+// filled with light instead of single beams: one wide wedge; four blades of a windmill
+const blades = (count, full, n = 24) => {
+  const st = reuseStrokes(count, n + 1);
+  return (u, open = 1) => {
+    const wide = full * Math.min(1, (open * bloom(u)) / 2);
+    st.forEach((s, k) => { for (let i = 0; i <= n; i++) { const a = (k / count) * TAU + (i / n - 0.5) * wide; s[i][0] = Math.sin(a) * OUT; s[i][1] = Math.cos(a) * OUT; } });
+    return st;
+  };
+};
+// a light that runs round: bright in front, with a tail (Size: how long)
+const chaseFlow = rays(16, (i, u, open, s) => { const behind = frac(u - i / 16); s.w = Math.max(0, 1 - behind / (0.12 + 0.3 * open)) ** 1.6; return (i / 16) * TAU; });
+// a cloud of beams, no two the same way apart, that light up one here, one there (Size: how many at once)
+const twinkleFlow = rays(26, (i, u, open, s) => { const v = 0.5 + 0.5 * Math.sin(TAU * (u + frac(Math.sin(i * 12.9898) * 43758.5453))); s.w = v ** (2.4 / (0.4 + open)); return (i * 0.61803 + 0.045 * Math.sin(i * 7.3)) * TAU; });
+
 // ------------------------------------------------------------------- text
 // 14-segment font: a cell 1 wide x 2 high. Segment letters:
 //   a top, b upper-right, c lower-right, d bottom, e lower-left, f upper-left,
@@ -218,6 +268,7 @@ export function textStrokes(text) {
 // --------------------------------------------------------------- built-ins
 export const PATTERN_GROUPS = [
   { key: 'beams', label: 'Beams & sheets' },
+  { key: 'rays', label: 'Rays from the middle' },
   { key: 'shapes', label: 'Shapes' },
   { key: 'waves', label: 'Waves & curves' },
   { key: 'graphics', label: 'Graphics & text' },
@@ -241,6 +292,19 @@ export const PATTERNS = [
     key: 'ray-burst', group: 'beams', label: 'Ray burst', flow: burstFlow,
     strokes: Array.from({ length: RAYS }, (_, i) => { const a = (i / RAYS) * TAU; return [[Math.cos(a) * 0.15, Math.sin(a) * 0.15], [Math.cos(a), Math.sin(a)]]; }),
   },
+
+  // Rays — for standing in front of the lasers: beams from the middle to the edges. Size opens them
+  { key: 'beam-arch', group: 'rays', label: 'Beam arch', rate: 0.5, opens: true, flow: archFlow },
+  { key: 'wings', group: 'rays', label: 'Wings', rate: 0.5, opens: true, flow: wingsFlow },
+  { key: 'hourglass', group: 'rays', label: 'Hourglass', rate: 0.5, opens: true, flow: arms(2, 8) },
+  { key: 'propeller', group: 'rays', label: 'Propeller', rate: 0.5, opens: true, flow: arms(3, 5) },
+  { key: 'clover', group: 'rays', label: 'Clover', rate: 0.5, opens: true, flow: arms(4, 4) },
+  { key: 'beam-star', group: 'rays', label: 'Beam star', rate: 0.25, opens: true, flow: starFlow },
+  { key: 'wedge', group: 'rays', label: 'Wedge of light', rate: 0.5, opens: true, flow: blades(1, 200 * DEG, 40) },
+  { key: 'windmill', group: 'rays', label: 'Windmill', rate: 0.5, opens: true, flow: blades(4, 80 * DEG) },
+  { key: 'fountain', group: 'rays', label: 'Fountain', rate: 0.5, opens: true, flow: fountainFlow },
+  { key: 'chase', group: 'rays', label: 'Chase', opens: true, flow: chaseFlow },
+  { key: 'twinkle', group: 'rays', label: 'Twinkle', opens: true, flow: twinkleFlow },
 
   // Shapes
   { key: 'cone', group: 'shapes', label: 'Cone (circle)', strokes: [circle(64)] },
@@ -331,10 +395,12 @@ export function hasFlow(pattern) { return !!pattern?.flow; }
 /**
  * The strokes to draw right now. opts: { text, frame, phase } — `text` for the
  * Text pattern, `frame` (an integer, wraps) for an animated import, `phase`
- * (cycles) for a pattern on the move. A moving pattern reuses its arrays: read
- * the result before asking for the next one.
+ * (cycles) for a pattern on the move. open: the Size, for a pattern that opens
+ * with it instead of growing. A moving pattern reuses its arrays: read the
+ * result before asking for the next one.
  */
-export function patternStrokes(pattern, opts = {}) {
+export function patternStrokes(pattern, opts = {}, open = 1) {
+  if (pattern.opens) return pattern.flow(Number.isFinite(opts.phase) ? opts.phase : 0, open);
   if (pattern.text) return textStrokes(opts.text ?? DEFAULT_TEXT);
   if (pattern.frames) {
     const n = pattern.frames.length;
@@ -365,6 +431,7 @@ export function drawPatternThumb(c, pat, { color = [0.37, 0.88, 0.67], phase = n
   ctx.lineJoin = 'round';
   ctx.globalCompositeOperation = 'lighter';
   if (pat.group === 'beams') { aerialThumb(ctx, w, h, strokes, (a) => rgb(...color, a)); ctx.restore(); return; }
+  if (pat.group === 'rays') { frontThumb(ctx, w, h, strokes, (a) => rgb(...color, a)); ctx.restore(); return; }
   const s = Math.min(w, h) * 0.42;
   ctx.translate(w / 2, h / 2);
   for (const [width, alpha] of [[6, 0.18], [2.2, 1]]) {
@@ -393,6 +460,26 @@ export function drawPatternThumb(c, pat, { color = [0.37, 0.88, 0.67], phase = n
     }
   }
   ctx.restore();
+}
+
+/** The projector in the middle, its beams coming at you: from there to the edge of the picture. */
+function frontThumb(ctx, w, h, strokes, col) {
+  const cx = w / 2, cy = h / 2, far = Math.hypot(w, h);
+  for (const s of strokes) {
+    const a = s.w ?? 1, d = Math.hypot(...s[0]) || 1, x = cx + (s[0][0] / d) * far, y = cy - (s[0][1] / d) * far;
+    if (a <= 0.01) continue;
+    if (s.length > 1) { // a sheet: the wedge it fills
+      ctx.globalAlpha = a * 0.5; ctx.fillStyle = col(0.8);
+      ctx.beginPath(); ctx.moveTo(cx, cy); for (const p of s) ctx.lineTo(cx + p[0] * far, cy - p[1] * far); ctx.closePath(); ctx.fill();
+      continue;
+    }
+    ctx.globalAlpha = a;
+    for (const [width, alpha] of [[5, 0.16], [1.8, 0.9]]) { ctx.lineWidth = width; ctx.strokeStyle = col(alpha); ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x, y); ctx.stroke(); }
+  }
+  ctx.globalAlpha = 1;
+  const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, h * 0.3);
+  glow.addColorStop(0, col(0.9)); glow.addColorStop(0.25, col(0.3)); glow.addColorStop(1, col(0));
+  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(cx, cy, h * 0.3, 0, TAU); ctx.fill();
 }
 
 /** Light leaving a projector at the top, landing in front of you. */

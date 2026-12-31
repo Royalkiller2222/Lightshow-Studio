@@ -130,7 +130,10 @@ src/
   core/
     Rig.js               Fixtures + patch: spawn (free spot, free addresses, name),
                          place (mirror pairs), remove, restore, labelOf, clear.
-    rigs.js              Ready-made laser rigs: laserSpots(n, room), matchSpots()
+    rigs.js              Ready-made laser rigs: laserSpots(n, room) across the stage,
+                         middleSpots(room) close together in front of you, matchSpots()
+                         tells which one it is; voicesOf() / rayTracks(): which lasers
+                         draw together in Auto's rays
                          (is this one of ours?), stageSides(xs) → which lasers
                          are left, right and middle. Pure.
     project.js           serializeProject / applyProject (JSON show files) and
@@ -317,7 +320,7 @@ src/
 
   auto/                  Auto. Pure; no DOM, no Three.js; Node-testable.
     analyze.js           analyzeSong(buffer, {bpm, offset}) → { meter, drift, first,
-                         bars, beats, drops, sections, sweeps, glide, sides }.
+                         bars, beats, drops, sections, sweeps, glide, sides, notes }.
                          frameFeatures() (one FFT per 23 ms) → beats (plain grid or
                          trackBeats) → beatsPerBar(), downbeatPhase() → bars →
                          findDrops(), findSections() (sectionCuts, builds, the big
@@ -327,10 +330,15 @@ src/
     director.js          LOOKS (what each pattern is good for), MOODS,
                          MOOD_PALETTES, AUTO_DEFAULTS, normalizeAutoSettings();
                          generateShow(an, settings, { palettes, rig, seed,
-                         leanSign }) → { cues (lane: all | left | right), markers,
-                         palettes, sections, followed }. LiveDirector: follow(show)
-                         runs that show with its song; update() improvises by ear;
-                         cueFor(i) = what projector i draws.
+                         leanSign }) → { cues (lane: all | left | right, or v0 … v3),
+                         lanes, markers, palettes, sections, followed }. LiveDirector:
+                         follow(show) runs that show with its song; update()
+                         improvises by ear; cueFor(i) = what projector i draws.
+    burst.js             The style "From the middle": riff(an, section) (which moments
+                         of a bar come back) and burstShow() (the whole song in rays,
+                         on four tracks); hands() are the gestures.
+    liverays.js          The same style by ear: RiffEar learns the riff, LiveRays
+                         plays it.
 
   timeline/
     Transport.js         Master clock (audio time or free-run, looping at
@@ -352,15 +360,16 @@ src/
 
   laser/
     patterns.js          Vector pattern library (strokes in -1..1 galvo space, some
-                         with `flow`: strokes as a function of a running phase),
+                         with `flow`: strokes as a function of a running phase; the
+                         rays also take how far they are `open`, which is their Size),
                          PATTERN_GROUPS, the Text font (14-segment), the
                          imported-pattern registry (allPatterns, patternByKey,
                          setImported/addImported/removeImported,
                          onPatternsChanged), patternStrokes(), drawPatternThumb().
     frame.js             LaserFrame + buildFrame(f, pattern, values, output): what a
                          projector draws, as pieces and dots; galvoMap();
-                         drawFrame() (flat) / drawAerial() (as seen in haze) on a
-                         canvas. Pure.
+                         drawFrame() (flat) / drawAerial() (as seen in haze) /
+                         drawFront() (rays, seen from in front) on a canvas. Pure.
     moves.js             MOVES: "Move with the music"; applyMoves(), newMove(),
                          normalizeMoves(). Pure.
     ilda.js              ILDA .ild reader (formats 0/1/2/4/5) -> frames of
@@ -377,7 +386,8 @@ src/
                          fallbackLaser.
     palettes.js          Preset palettes, LASER_COLORS (the ready colours),
                          colorRef normalising, paletteColor() (pick / beat cycle
-                         + fade), projector output defaults. Pure.
+                         + fade / blend from one into another through the clip),
+                         projector output defaults. Pure.
 
   placement/
     PlacementController.js  Drag-in placement (HTML5 DnD) + ghost preview + snap +
@@ -403,6 +413,7 @@ test/                    `npm test` (= node --test).
 tools/                   For working on the app; not in the installer.
   drive.mjs, hook.cjs    Drives the real app from a script (DEV_WORKFLOW).
   guide-shots.mjs        Retakes every picture of the guide.
+  ray-picture.mjs        An Auto show "from the middle" as one picture of its movement.
 
 guide/
   README.md, 01-…13-*.md, how-do-i.md, video.md
@@ -467,7 +478,7 @@ Then `buildFrame()` applies visible points, spin, size, tilt and position, and t
 projector's own output (flip/size, then offset; `limit`), and cuts it into pieces and dots
 for `LaserRig`. Imported patterns carry a colour per point, multiplied by the cue's.
 
-- `pattern` → `patterns.js`: 31 built-ins `{key,label,group,strokes,flow?}` in four
+- `pattern` → `patterns.js`: 42 built-ins `{key,label,group,strokes,flow?,opens?}` in five
   groups, each a list of **strokes** (polylines; a stroke of one point is a beam) in
   -1..1. `text` (`text:true`) draws `cue.text` in a 14-segment font. **Imported** ILDA
   patterns (`group:'imported'`, `colored:true`) have `frames`, `fps` and `data` (base64);

@@ -5,6 +5,10 @@
 import * as THREE from 'three';
 import { setLaserRoom } from './laserLight.js';
 
+/** What a room can measure, in metres: from a cellar to an arena. (The camera sees 400 m far.) */
+export const ROOM_LIMITS = { width: [3, 200], depth: [3, 200], height: [2, 60] };
+const fit = (v, [lo, hi]) => Math.min(hi, Math.max(lo, v));
+
 export class Room {
   constructor(scene) {
     this.scene = scene;
@@ -12,7 +16,9 @@ export class Room {
     this.size = { width: 0, depth: 0, height: 0 };
   }
 
+  /** In that size, or the nearest a room can have (`size` says which it got). */
   build(width = 14, depth = 18, height = 6) {
+    width = fit(width, ROOM_LIMITS.width); depth = fit(depth, ROOM_LIMITS.depth); height = fit(height, ROOM_LIMITS.height);
     if (this.group) {
       this.scene.remove(this.group);
       this.group.traverse((o) => {

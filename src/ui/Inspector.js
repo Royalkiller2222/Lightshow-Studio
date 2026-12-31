@@ -13,6 +13,7 @@ import { icon, fixtureIcon } from './icons.js';
 import { esc, more, fmtTime } from './dom.js';
 import { mirrorX } from '../placement/placement.js';
 import { defaultOutput } from '../laser/palettes.js';
+import { ROOM_LIMITS } from '../viz/Room.js';
 
 const DEG = 180 / Math.PI;
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -85,7 +86,8 @@ export class Inspector {
       const s = d.room.size;
       return `venue:${s.width}x${s.depth}x${s.height}|${d.patch.entries.length}|${d.patch.entries.reduce((n, e) => n + e.channelCount, 0)}`;
     }
-    const laser = d.engine.cues.filter((c) => c.kind === 'laser').length;
+    let laser = 0; // (counted by hand: this runs every frame)
+    for (const c of d.engine.cues) if (c.kind === 'laser') laser++;
     return `show:${d.audio.name || ''}|${d.transport.hasAudio ? d.transport.duration.toFixed(1) : '-'}|${d.transport.bpm}|${(d.transport.beatOffset || 0).toFixed(3)}|${laser}|${d.engine.cues.length}|${d.engine.tracks.length}|${d.engine.markers.length}|${d.getProjectName()}`;
   }
 
@@ -325,7 +327,7 @@ export class Inspector {
     const s = d.room.size;
     const n = d.patch.entries.length;
     const ch = d.patch.entries.reduce((sum, e) => sum + e.channelCount, 0);
-    const dim = (k, label, v, title) => `<label title="${title}"><span>${label}</span><input type="number" min="3" max="200" step="0.5" data-room="${k}" value="${v}" /></label>`;
+    const dim = (k, label, side, title) => { const [lo, hi] = ROOM_LIMITS[side]; return `<label title="${title}: ${lo} to ${hi} m"><span>${label}</span><input type="number" min="${lo}" max="${hi}" step="0.5" data-room="${k}" value="${s[side]}" /></label>`; };
     return `
       <div class="ihead">
         <div class="badge">${icon('build')}</div>
@@ -334,9 +336,9 @@ export class Inspector {
       <div class="sec">
         <div class="sec-title">Room size <span class="muted" style="font-weight:400">metres</span></div>
         <div class="xyz">
-          ${dim('w', 'W', s.width, 'Width')}
-          ${dim('d', 'D', s.depth, 'Depth')}
-          ${dim('h', 'H', s.height, 'Height')}
+          ${dim('w', 'W', 'width', 'Width')}
+          ${dim('d', 'D', 'depth', 'Depth')}
+          ${dim('h', 'H', 'height', 'Height')}
         </div>
       </div>
       <div class="sec">
@@ -414,7 +416,7 @@ export class Inspector {
     if (el.dataset.room) {
       const v = (k) => parseFloat(this.body.querySelector(`[data-room="${k}"]`).value);
       const w = v('w'), dd = v('d'), h = v('h');
-      if ([w, dd, h].every((x) => Number.isFinite(x) && x >= 3)) d.onRoomChange(w, dd, h);
+      if ([w, dd, h].every(Number.isFinite)) d.onRoomChange(w, dd, h); // (too big or small: it gets the nearest a room can have)
       this._sig = '';
       return;
     }

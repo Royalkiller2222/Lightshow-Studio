@@ -49,6 +49,7 @@ export class LaserFrame {
     this.nDot = 0;     // beams of the pattern itself
     this.nAnchor = 0;  // faint corner beams, stored after them
     this.br = 0;       // brightness 0..1 (already in every weight too)
+    this.glow = 0;     // how much light leaves it in all, 0..1
   }
 }
 
@@ -100,8 +101,8 @@ export function buildFrame(f, pattern, p, out = null, opts = {}) {
   f.clear();
   f.br = clamp((p.brightness ?? 1) * (out ? out.limit ?? 1 : 1), 0, 1);
   if (f.br <= 0) return f;
-  const strokes = patternStrokes(pattern, opts);
-  const map = galvoMap(p, out);
+  const strokes = patternStrokes(pattern, opts, p.size ?? 1);
+  const map = galvoMap(pattern.opens ? { ...p, size: 1 } : p, out); // (Size has opened it already)
   const tint = p.color || WHITE;
   const dash = Math.max(1, Math.round((1 - (p.scan ?? 1)) * 6)); // a low scan rate breaks lines up
   // Visible points: the first part of the picture, counted in lines and dots.
@@ -189,6 +190,7 @@ export function buildFrame(f, pattern, p, out = null, opts = {}) {
       di += DOT_STRIDE;
     }
   }
+  f.glow = Math.min(1, 0.055 * nDot * wd + 0.11 * length * ws);
   f.nSeg = si / SEG_STRIDE;
   f.nDot = nDot;
   f.nAnchor = di / DOT_STRIDE - nDot;
@@ -225,6 +227,27 @@ export function drawFrame(ctx, f, w, h) {
     const o = i * DOT_STRIDE;
     ctx.fillStyle = css(D[o + 2], D[o + 3], D[o + 4]);
     ctx.beginPath(); ctx.arc(sx(D[o]), sy(D[o + 1]), r, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+/**
+ * Draw a frame the way somebody in front of the projector sees it: beams from the
+ * middle out to the edges. (For rays: flat they are a ring of dots.)
+ */
+export function drawFront(ctx, f, w, h) {
+  const D = f.dots, S = f.segs, cx = w / 2, cy = h / 2, far = Math.hypot(w, h);
+  ctx.lineCap = 'round';
+  for (let k = 0; k < f.nSeg; k++) { // (a sheet: slice by slice)
+    const o = k * SEG_STRIDE;
+    ctx.fillStyle = `rgba(${(S[o + 8] * 255) | 0},${(S[o + 9] * 255) | 0},${(S[o + 10] * 255) | 0},${0.4 * clamp(S[o + 11], 0, 1)})`;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + S[o] * far, cy - S[o + 1] * far); ctx.lineTo(cx + S[o + 2] * far, cy - S[o + 3] * far); ctx.closePath(); ctx.fill();
+  }
+  for (let k = 0; k < f.nDot; k++) {
+    const o = k * DOT_STRIDE, d = Math.hypot(D[o], D[o + 1]) || 1, a = clamp(D[o + 5], 0, 1);
+    for (const [width, k2] of [[w / 34, 0.16], [w / 100, 0.95]]) {
+      ctx.lineWidth = width; ctx.strokeStyle = `rgba(${(D[o + 2] * 255) | 0},${(D[o + 3] * 255) | 0},${(D[o + 4] * 255) | 0},${k2 * a})`;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + (D[o] / d) * far, cy - (D[o + 1] / d) * far); ctx.stroke();
+    }
   }
 }
 

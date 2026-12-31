@@ -5,6 +5,10 @@
 // Until you move the camera or pick a view yourself, it follows what you're
 // doing: Build gets the overview (you're placing things), Program and Live the
 // audience. After that it stays where you put it.
+//
+// Lasers that stand together in the middle (core/rigs.js middleSpots) want another
+// place: right in front of them, eyes level with them, so that every beam runs from
+// one point to the edges of the picture.
 
 import * as THREE from 'three';
 
@@ -15,12 +19,15 @@ export const VIEWS = [
 ];
 
 const MOVE = 0.75; // seconds to glide to another view
+const FRONT = 5.2; // metres in front of lasers that stand together
 
 export class Views {
-  constructor(camera, controls, room) {
+  /** middle(): the point between lasers that stand together ([x, y, z]), or null. */
+  constructor(camera, controls, room, middle = () => null) {
     this.camera = camera;
     this.controls = controls;
     this.room = room;
+    this.middle = middle;
     this.own = false;    // the user has chosen where to look from
     this.current = null; // the view it stands in, null once it was moved
     this.listeners = new Set();
@@ -35,6 +42,8 @@ export class Views {
     const { width: w, depth: d, height: h } = this.room.size;
     if (id === 'top') return { pos: [0, Math.max(w, d) * 1.12, 0.02], at: [0, 0, 0] };
     if (id === 'overview') { const k = Math.max(w / 14, d / 18, h / 6); return { pos: [11 * k, 7.5 * k, 14 * k], at: [0, h * 0.3, 0] }; }
+    const m = this.middle();
+    if (m) return { pos: [m[0], m[1], Math.min(d / 2 - 0.7, m[2] + FRONT)], at: m };
     // the crowd: near the back of the room, eyes on the stage. (The point it
     // turns about is a few metres ahead, so dragging looks around.)
     const pos = new THREE.Vector3(0.35, 1.7, d / 2 - 0.7), stage = new THREE.Vector3(0, h * 0.62, -d / 2 + 1.5);
@@ -60,6 +69,9 @@ export class Views {
     const id = workspace === 'build' ? 'overview' : 'audience';
     if (id !== this.current) this.go(id);
   }
+
+  /** The lasers stand somewhere else now: so does the audience. */
+  refresh() { if (this.current === 'audience') this.go('audience'); }
 
   /** Start over: follow the task again (a new show). */
   reset(workspace, opts) { this.own = false; this.go(workspace === 'build' ? 'overview' : 'audience', opts); }

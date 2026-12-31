@@ -55,17 +55,21 @@ const nameOf = (file) => path.basename(file).replace(/\.json$/i, '');
 const isPath = (p) => typeof p === 'string' && path.isAbsolute(p) && !/^[\\/]{2}[?.]/.test(p) && !p.includes('\0');
 const sleep = (ms, v) => new Promise((r) => { setTimeout(r, ms, v); });
 
+const QUICK = 700;       // ms a disk gets to say whether a file is there, when somebody waits for a list
 const asked = new Map(); // drive or server -> { last (the question before), silent (it hasn't answered in time) }
 /**
  * Is it there? null when the disk hasn't answered after `ms`. The question goes
  * on in the background then, for half a minute with a server that is off, and
  * keeps one of the few threads all file work shares. So each drive or server gets
- * one question at a time, and none while it is silent.
+ * one question at a time. While it is silent a quick question isn't even asked;
+ * whoever has the time (ms) waits for its last answer first: it may be a disk
+ * that is only waking up.
  */
-function there(p, ms = 700) {
+async function there(p, ms = QUICK) {
   const root = path.parse(path.resolve(p)).root.toLowerCase(), r = asked.get(root) ?? { last: Promise.resolve(), silent: false };
   asked.set(root, r);
-  if (r.silent) return Promise.resolve(null);
+  if (r.silent && ms > QUICK) { const t = Date.now(); await Promise.race([r.last, sleep(ms)]); ms = Math.max(QUICK, ms - (Date.now() - t)); }
+  if (r.silent) return null;
   let done = false;
   const answer = r.last = r.last.then(() => disk.access(p)).then(() => true, () => false).then((v) => { done = true; r.silent = false; return v; });
   return Promise.race([answer, sleep(ms, null).then(() => { if (!done) r.silent = true; return null; })]);

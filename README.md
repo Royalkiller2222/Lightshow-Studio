@@ -35,10 +35,13 @@ Firewall asks about network access: allow it, or no DMX leaves the computer.
 
 - **A show from a song.** Auto listens to the whole song, finds its beat, its
   builds, drops and breaks, and writes a show of ordinary clips onto the
-  timeline. Try other moods, more lasers or a new take while it plays, and
-  correct it where it heard a part wrong.
+  timeline. Try other moods or a new take while it plays, and correct it where
+  it heard a part wrong.
+- **Two ways to stand the lasers.** *From the middle*: six of them close together
+  right in front of you, playing the song note by note, all movement and flow.
+  *Across the stage*: a laser show as you know it, with sheets, tunnels and shapes.
 - **Lasers that look like lasers.** Sheets, beams, fans and tunnels of light in
-  drifting haze: 31 patterns, your own text, and ILDA `.ild` files from other
+  drifting haze: 42 patterns, your own text, and ILDA `.ild` files from other
   laser software.
 - **Move with the music.** Pulse, spin, sway, strobe… one click each, always on
   the beat. In **Pro**, every value can also be keyframed, with its curve right

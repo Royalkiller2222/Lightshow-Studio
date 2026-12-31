@@ -13,7 +13,7 @@ const cache = new Map();
 /** The colours a laser cue goes through, as #rrggbb (one, or several). */
 export function cueColors(cue, palettes) {
   const ref = cue.colorRef, pal = ref && palettes.find((p) => p.id === ref.palette);
-  if (pal) return ref.mode === 'cycle' ? pal.colors.map(rgbToHex) : [rgbToHex(pal.colors[ref.index % pal.colors.length])];
+  if (pal) return ref.mode === 'cycle' ? pal.colors.map(rgbToHex) : (ref.mode === 'blend' ? [ref.index, ref.to ?? 0] : [ref.index]).map((i) => rgbToHex(pal.colors[i % pal.colors.length]));
   if (isAnimated(cue, 'color')) return [...new Set(cue.anim.color.keys.map((k) => rgbToHex(k.v)))];
   return [rgbToHex(cue.params.color)];
 }

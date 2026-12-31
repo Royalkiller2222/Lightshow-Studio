@@ -11,6 +11,8 @@
 //            bright line. (The room stops the light, so beams end where they
 //            would in the venue.)
 //   spots  — where a beam lands, and the glare in the projector's own lens.
+//   aura   — the haze around a projector that is hard at work glows in its colour:
+//            light bounces from drop to drop there. It is what a dark room fills with.
 //
 // No raymarching: every piece is one triangle or quad, placed on the GPU from
 // a few numbers per piece (laser/frame.js), so the cost is the pixels it
@@ -267,8 +269,34 @@ const LENS_VERT = /* glsl */ `
     vQ = position.xy * 2.4;
     vCol = vec4(uColor, uLevel * (0.5 + 1.5 * into));
     vec4 mv = viewMatrix * vec4(o + ahead * 0.06, 1.0);
-    mv.xy += position.xy * (0.2 + 0.28 * into);
+    mv.xy += position.xy * min(0.2 + 0.28 * into, 0.03 * distance(cameraPosition, o)); // (from close by it is a point too, not a ball)
     gl_Position = projectionMatrix * mv;
+  }
+`;
+
+const AURA_VERT = /* glsl */ `
+  uniform float uGlow;
+  uniform float uHaze;
+  uniform vec3 uColor;
+  varying vec3 vCol;
+  varying vec2 vQ;
+  void main() {
+    vec3 o = modelMatrix[3].xyz;
+    vQ = position.xy;
+    vCol = uColor * uGlow * min(1.0, uHaze * 1.65);
+    vec4 mv = viewMatrix * vec4(o, 1.0);
+    mv.xy += position.xy * min(3.6, 0.8 * distance(cameraPosition, o)); // (never more than a good part of the picture)
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+
+const AURA_FRAG = /* glsl */ `
+  varying vec3 vCol;
+  varying vec2 vQ;
+  void main() {
+    float e = max(0.0, 1.0 - length(vQ));
+    float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); // (a big dim glow would show bands)
+    gl_FragColor = vec4(vCol * (0.085 * e * e * sqrt(e) + 0.02 * exp(-9.0 * (1.0 - e))) * (0.94 + 0.12 * n), 1.0);
   }
 `;
 
@@ -297,9 +325,10 @@ export const LASER_MATERIALS = {
   spot: material(SPOT_VERT, SPOT_FRAG),
 };
 
-/** Each projector has its own lens (its colour and level are the picture's). */
-export function createLensMaterial() {
-  return material(LENS_VERT, SPOT_FRAG, { uColor: { value: new THREE.Color(0, 0, 0) }, uLevel: { value: 0 } });
+/** Each projector has its own lens and aura (their colour and level are the picture's): [lens, aura], which share their uniforms. */
+export function createLensMaterials() {
+  const own = { uColor: { value: new THREE.Color(0, 0, 0) }, uLevel: { value: 0 }, uGlow: { value: 0 }, uHaze: hazeUniform };
+  return [material(LENS_VERT, SPOT_FRAG, own), material(AURA_VERT, AURA_FRAG, own)];
 }
 
 // --------------------------------------------------------------- geometries

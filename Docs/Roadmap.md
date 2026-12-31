@@ -9,11 +9,14 @@ on purpose. See DESIGN_DECISIONS.md for why things were built the way they were.
 "an intuitive, easy for beginners, lightshow maker primarily for lasers that play to
 music" and left the choices to us: review everything, make the core app better.
 
-- **From a song to a show:** a start screen with one big button; a ready-made laser rig
-  (1–6 projectors); a bar for trying moods, energy and takes while it plays.
+- **From a song to a show:** a start screen with one big button; a ready-made laser rig;
+  a bar for trying moods, energy and takes while it plays.
+- **From the middle:** the user's own wish, after a video: six lasers close together right
+  in front of you, and a show of nothing but rays, written note by note. The default for a
+  new song. (DESIGN_DECISIONS "From the middle".) Tuned on six songs of the user's.
 - **Lasers that look like lasers:** sheets, solid beams, traces and drifting smoke, seen
-  from the audience; our own bloom. Six new beam patterns; patterns that move (**Flow**).
-- **Move with the music:** ten one-click moves on the beat, instead of keyframes (which
+  from the audience; our own bloom. 17 new patterns; patterns that move (**Flow**).
+- **Move with the music:** thirteen one-click moves on the beat, instead of keyframes (which
   are Pro now). Fades on every clip.
 - **Auto rewritten:** restraint first, moves instead of curves, colours per section; it
   follows live bands and songs in three. Live Auto runs the loaded song's own show, and
@@ -34,8 +37,8 @@ music" and left the choices to us: review everything, make the core app better.
 - **Real lasers.** Laser clips are still drawn on the screen only. An Ether Dream or
   Helios DAC (or ILDA files out) would make this a real laser tool. Needs hardware to test
   with, and safety first (scan-fail, beam zones, an emergency stop).
-- **More songs** for Auto as the user adds them, and Live Auto with a real microphone in a
-  real room.
+- **Rays on more kinds of music,** by watching whole songs with the user; and Live Auto with
+  a real microphone in a real room.
 - **A crowd** in the 3D room, to give it scale.
 
 ### Before that: the UI remake

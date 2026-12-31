@@ -110,24 +110,32 @@ export class AutoShowDialog {
     this._an = an;
     const sel = this.sel == null ? null : an.sections.find((s) => Math.abs(s.t - this.sel) < 1e-3) || null;
     if (!sel) this.sel = null;
-    const n = this.d.autoTrackCount(), rig = this.d.sides();
+    const n = this.d.autoTrackCount();
     this.root.innerHTML = `${head}<div class="ad-body">
       <canvas class="ad-energy" data-role="energy" height="${BARS_H + STRIP_H}" aria-label="The song's energy per bar with its sections; under it the sweeps and the sounds on one side"></canvas>
       <div class="ad-secs" role="group" aria-label="Sections: click one to change it">${an.sections.map((s) => `<button type="button" class="ad-sec${s.edited ? ' edited' : ''}" data-sec="${s.t}" aria-pressed="${String(sel === s)}" style="--k:var(${KIND_VAR[s.kind]})" title="${esc(s.name)}: ${fmtTime(s.t, false)}–${fmtTime(s.end, false)}${s.mood ? ` · ${MOOD_NAMES[s.mood]}` : ''}${s.repeat ? ' · a repeat' : ''}${s.edited ? ' · changed by you' : ''}. Click to change it.">${esc(s.name)}</button>`).join('')}</div>
       ${sel ? this._editor(sel) : ''}
       <p class="ad-p muted small">${summary(an)}${an.sections.some((s) => s.edited) ? ' <button type="button" class="ad-link" data-act="reset-map">Undo all section changes</button>' : ''}</p>
       <div data-role="form"></div>
-      <div class="tip">${icon('help', 'sm')}<div>Writes ordinary clips onto a laser track called <b>Auto</b>${rig.sides && this.d.getSettings().alternate ? `, and onto <b>${rig.apart ? 'Auto left' : 'Auto odd'}</b> and <b>${rig.apart ? 'Auto right' : 'Auto even'}</b> above it where ${rig.apart ? 'the lasers at the sides' : 'every other laser'} should do something else` : ''}. They play over your other laser tracks, and you can change every one of them.${n ? ` <b>Replaces the ${n === 1 ? 'earlier Auto track' : `${n} earlier Auto tracks`}</b> (and any edits to ${n === 1 ? 'it' : 'them'}).` : ''} Ctrl+Z undoes it.</div></div>
+      <div class="tip">${icon('help', 'sm')}<div data-role="tip"></div></div>
       </div>
       <div class="ad-foot"><span class="grow"></span><button type="button" class="btn" data-act="close">Cancel</button>
       <button type="button" class="btn primary" data-act="generate">${icon('sparkles', 'sm')}${n ? 'Generate a new take' : 'Generate'}</button></div>`;
     const form = this.root.querySelector('[data-role="form"]');
     const draw = () => {
+      this.root.querySelector('[data-role="tip"]').innerHTML = `Writes ordinary clips onto ${this._tracks()}. They play over your other laser tracks, and you can change every one of them.${n ? ` <b>Replaces the ${n === 1 ? 'earlier Auto track' : `${n} earlier Auto tracks`}</b> (and any edits to ${n === 1 ? 'it' : 'them'}).` : ''} Ctrl+Z undoes it.`;
       form.innerHTML = autoForm(this.d.getSettings(), { palettes: this.d.palettes(), projectors: this.d.projectors(), live: false });
     };
     draw();
     bindAutoForm(form, () => this.d.getSettings(), (s) => { this.d.setSettings(s); draw(); this._drawEnergy(an); });
     requestAnimationFrame(() => this._drawEnergy(an));
+  }
+
+  /** Where the clips go, in words. */
+  _tracks() {
+    const s = this.d.getSettings(), rig = this.d.sides();
+    if (s.style === 'middle') return 'four laser tracks, <b>Auto 1</b> to <b>Auto 4</b>, each for some of the lasers';
+    return `a laser track called <b>Auto</b>${rig.sides && s.alternate ? `, and onto <b>${rig.apart ? 'Auto left' : 'Auto odd'}</b> and <b>${rig.apart ? 'Auto right' : 'Auto even'}</b> above it where ${rig.apart ? 'the lasers at the sides' : 'every other laser'} should do something else` : ''}`;
   }
 
   /** The editor row for one section: its type and mood. */

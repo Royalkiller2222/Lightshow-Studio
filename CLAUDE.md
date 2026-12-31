@@ -73,7 +73,8 @@ Show engine (timeline cues)            External console
   (`dmxBridge`, `appBridge`, `showBridge`, `videoBridge`), none of them required, so the
   page also runs in a plain browser. Renderer entry / composition root is `src/app.js`.
 - **`src/core/`** — `Rig` (fixtures + patch: spawn/place/remove, auto-patching,
-  labels), `rigs.js` (ready-made laser rigs, which lasers are left and right),
+  labels), `rigs.js` (ready-made laser rigs: across the stage, or close together in the
+  middle; which lasers are left and right, or draw together),
   `project.js` (JSON shows + whole-snapshot undo `History`) and `ShowFiles` (the show as
   a document: save, open, never lose work).
 - **Show engine (`src/show/`)** — `ShowEngine` plays timeline **cues** and merges
@@ -97,9 +98,11 @@ Show engine (timeline cues)            External console
 - **`src/viz/`** — `laserLight.js` (sheets, beams, traces in haze), `beam.js`
   (moving-head cones), `Bloom`, `SpotPool` (shared spotlights), `Views`, `Sharpness`.
 - **`src/auto/`** — Auto: `analyze.js` (beats, bars, drops, sections, moods, sweeps,
-  one-sided sounds; `applySongMap` for the user's section edits) and `director.js`
-  (`generateShow` writes clips; `LiveDirector` runs that show, or improvises by ear).
-  Restraint first: read "Auto: one director" before touching it. Pure, Node-testable.
+  one-sided sounds, notes; `applySongMap` for the user's section edits) and `director.js`
+  (`generateShow` writes clips; `LiveDirector` runs that show, or improvises by ear). Two
+  styles: **Stage** (pictures; restraint first) and **From the middle** (`burst.js`, by ear
+  `liverays.js`: rays only, note by note, the default for a new song). Read "Auto: one
+  director" and "From the middle" before touching them. Pure, Node-testable.
 - **`src/demo/`** — the demo show and its song, both written in code; the song is also the
   tests' material. **`src/media/mp4.js`** — our MP4 writer for `ui/VideoExport.js`.
 - **`src/import/`** — file imports: `zip.js` + `xml.js` (our own readers, no
@@ -146,7 +149,8 @@ Three tracks, all from the user:
    song visualizing. **Fixture cues stay for hybrid shows — don't rip them out.**
 3. **Easy for beginners** (Dec 2026: "review my code, make improvements to the core
    app … just make everything you want to be better") — **✔ v0.19.0**: a show from a song
-   in one click, real-looking lasers, moves with the music, a timeline that works like a
+   in one click, the style "From the middle" (the user's own wish, from a video: **flow** is
+   the goal), real-looking lasers, moves with the music, a timeline that works like a
    music program's, new Auto, safe saving, video export, a new demo, one word for each
    thing, a rewritten guide. The approved design above was refined, not replaced.
 

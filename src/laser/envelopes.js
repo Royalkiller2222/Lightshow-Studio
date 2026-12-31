@@ -54,6 +54,8 @@ export function cleanLaserParams(given, def) {
 export const EASES = [
   { key: 'linear', label: 'Linear' },
   { key: 'smooth', label: 'Smooth' },
+  { key: 'out', label: 'Fast, then slow' },
+  { key: 'in', label: 'Slow, then fast' },
   { key: 'step', label: 'Step' },
 ];
 
@@ -80,6 +82,8 @@ export function evalEnvelope(env, u) {
   if (env.ease === 'step') return a.v;
   let f = (u - a.t) / (b.t - a.t || 1);
   if (env.ease === 'smooth') f = f * f * (3 - 2 * f);
+  else if (env.ease === 'out') f = 1 - (1 - f) ** 3;
+  else if (env.ease === 'in') f = f ** 2.4;
   return lerp(a.v, b.v, f);
 }
 
@@ -151,16 +155,16 @@ export function sortKeys(env) {
 }
 
 /**
- * Sanitised copy of a saved `cue.anim`: unknown params and malformed keys are
- * dropped, times clamped, keys sorted. Returns undefined when nothing is left.
+ * Sanitised copy of a `cue.anim`, for loading and for saving: unknown params and
+ * malformed keys are dropped, times clamped, keys sorted, params always in the
+ * same order. Returns undefined when nothing is left.
  */
 export function loadAnim(anim) {
   if (!anim || typeof anim !== 'object') return undefined;
   const out = {};
-  for (const key in anim) {
-    const spec = PARAM_BY_KEY[key];
-    const env = anim[key];
-    if (!spec || spec.noKey || !env || !Array.isArray(env.keys)) continue;
+  for (const spec of LASER_PARAMS) {
+    const key = spec.key, env = Object.hasOwn(anim, key) ? anim[key] : null;
+    if (spec.noKey || !env || !Array.isArray(env.keys)) continue;
     const okV = spec.kind === 'color'
       ? (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)
       : Number.isFinite;

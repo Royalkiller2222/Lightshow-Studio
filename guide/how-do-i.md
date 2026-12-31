@@ -15,6 +15,12 @@ Drop the song on the window, or click **Choose a song…** on the start screen
 
 Click **Auto show** above the timeline, then **New take**.
 
+### …have the lasers across the stage, or in the middle?
+
+Click **Auto show** above the timeline, then **Stage** or **Middle** next to
+**Lasers**. They make two different kinds of show: see
+[Auto](07-auto.md#middle-rays-right-in-front-of-you).
+
 ### …make only one part different, and keep the rest?
 
 Click the clips of that part and change those. Drag a box around several, or
@@ -63,8 +69,8 @@ Click the name of a laser track and tick only that projector under
 
 ### …add more lasers?
 
-In a show made from a song, click a number next to **Lasers** in the bar over
-the 3D view. Otherwise drag a **Laser projector** into the room in Build.
+In a show made from a song, click **Stage** in the bar over the 3D view and choose
+how many in the menu next to it. Otherwise drag a **Laser projector** into the room in Build.
 
 ### …write words with a laser?
 

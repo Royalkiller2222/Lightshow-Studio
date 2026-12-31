@@ -95,7 +95,9 @@ export class CurveLanes {
     p.o.onCurveChange?.(cue);
     const env = cue.anim[key];
     let moved = false;
+    const gone = () => !p.engine.cues.includes(cue); // (undone while the button was down)
     const move = (ev) => {
+      if (gone()) { up(); return; }
       if (!moved && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) <= SLIP) return;
       moved = true;
       this.stale = true;
@@ -108,6 +110,7 @@ export class CurveLanes {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
+      if (gone()) { this.sel = null; return; }
       // Dropping a key onto another replaces it (one key per time).
       const eps = keyEps(cue);
       env.keys = env.keys.filter((o) => o === k || Math.abs(o.t - k.t) >= eps);

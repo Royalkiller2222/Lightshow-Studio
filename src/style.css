@@ -1389,6 +1389,7 @@ body.blackout #center::after { content: 'BLACKOUT'; position: absolute; top: 12p
 body.simple [data-role="pal"] .prop { grid-template-columns: 86px minmax(0, 1fr); }
 body.simple [data-role="pal"] .prop > .name { padding-left: 0; }
 body.simple .pal-swatches { padding-left: 4px; }
+.prop .pal-swatches, body.simple .prop .pal-swatches { padding: 3px 0; }
 body.simple .pal-edit { margin-left: 0; }
 .pal-sw {
   width: 24px; height: 24px; padding: 0; border-radius: 6px; cursor: pointer;
@@ -1625,7 +1626,7 @@ label.st-line { cursor: pointer; }
 .vo-make .mk-l { font-size: 12px; color: var(--text-2); margin-left: 4px; }
 .vo-make select { height: 28px; }
 .vo-views > button { padding: 0 9px; }
-@container center (max-width: 960px) { .vo-make .mk-t { display: none; } }
+@container center (max-width: 960px) { .vo-make .mk-t { display: none; } .vo-make.many > span.mk-l:first-of-type { display: none; } }
 @container center (max-width: 800px) { .vo-views > button span, .vo-make .mk-t, .vo-make .mk-l { display: none; } }
 #center { container: center / size; }
 

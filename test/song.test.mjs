@@ -52,3 +52,17 @@ test('hears the beat of sound that comes in, also on a slow computer', () => {
     assert.ok(good / all > 0.95, `${name}: on the beat ${Math.round((100 * good) / all)} % of the time`);
   }
 });
+
+test('drum & bass by ear: the real tempo or half of it, never two thirds', () => {
+  // the two-step beat: kick on one and after three, snare on two and four, hats on every eighth
+  const beat = (bpm, from) => (t) => {
+    const b = (t * bpm) / 60 + from, q = b % 4, since = (x, len = 0.05) => Math.exp((-((q - x + 4) % 4) * 60) / bpm / len);
+    const kick = Math.max(since(0), since(2.5)), snare = Math.max(since(1), since(3)), hat = Math.exp((-(q % 0.5) * 60) / bpm / 0.03);
+    return { bass: 0.62 + 0.3 * kick, mid: 0.6 + 0.25 * snare, high: 0.5 + 0.3 * snare + 0.12 * hat };
+  };
+  for (const bpm of [165, 170, 174, 178]) for (const from of [0, 0.7, 1.6, 2.9]) {
+    const ear = new BeatEar(120), bands = beat(bpm, from);
+    for (let k = 0; k < 60 * 24; k++) ear.hear(bands(k / 60), 1 / 60);
+    assert.ok([0.5, 1].some((r) => Math.abs(ear.bpm / bpm / r - 1) < 0.02), `${bpm} BPM from beat ${from}: heard ${ear.bpm.toFixed(1)}`);
+  }
+});

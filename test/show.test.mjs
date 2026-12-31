@@ -7,7 +7,7 @@ import { makeShow, SHOW } from './lib/show.mjs';
 import { applyProject } from '../src/core/project.js';
 import { copyCues, pasteCues, splitCue } from '../src/timeline/clipEdit.js';
 import { fadeAt } from '../src/show/ShowEngine.js';
-import { valueAt } from '../src/laser/envelopes.js';
+import { valueAt, setKey, clearKeys, loadAnim } from '../src/laser/envelopes.js';
 import { addImported, importedPatterns, setImported } from '../src/laser/patterns.js';
 import { DEMO_SHOW } from '../src/demo/show.js';
 import { laserSpots } from '../src/core/rigs.js';
@@ -227,6 +227,35 @@ test('undone back to the saved state is not "Edited", whatever order things were
   assert.ok(s.history.dirty);
   s.history.undo();
   assert.ok(!s.history.dirty);
+});
+
+test('…nor by what an edit leaves behind that nobody can see', () => {
+  const cases = {
+    'a keyframe set and cleared again': (s) => { const c = s.engine.cues[0]; setKey(c, 'size', 0.5, 1); clearKeys(c, 'size', 0.5); },
+    'a fade as long as its clip, rounded up': (s) => { const c = s.engine.cues[0]; c.duration = (240 / 126) * 2; c.fadeIn = Math.round(c.duration * 100) / 100; },
+    'curves made in another order than the list\'s': (s) => { const c = s.engine.cues[0]; setKey(c, 'brightness', 0, 1); setKey(c, 'size', 0, 1); },
+    'a room higher than one can be': (s) => s.room.build(14, 18, 80),
+  };
+  for (const what in cases) {
+    const s = makeShow();
+    cases[what](s); s.history.record(); s.history.markSaved();
+    s.engine.cues[2].start = 1; s.history.record(); s.history.undo();
+    assert.ok(!s.history.dirty, what);
+  }
+});
+
+test('curves from a show file: only what makes sense, always in the same order', () => {
+  const k = (v) => ({ ease: 'smooth', keys: [{ t: 2, v }, { t: 0, v }, { t: NaN, v }, { t: 0.5, v: 'x' }] });
+  const a = loadAnim({ brightness: k(1), nonsense: k(1), flow: k(1), size: { ...k(2), ease: 'odd' }, posX: { keys: [] }, constructor: k(1) });
+  assert.equal(JSON.stringify(a), '{"size":{"ease":"linear","keys":[{"t":0,"v":2},{"t":1,"v":2}]},"brightness":{"ease":"smooth","keys":[{"t":0,"v":1},{"t":1,"v":1}]}}');
+  for (const bad of [null, 'x', 7, [], {}, { size: null }]) assert.equal(loadAnim(bad), undefined);
+});
+
+test('a room is as big as one can be, wherever the size comes from', () => {
+  const s = makeShow({ ...SHOW, room: { w: 1000, d: 1, h: 500 } });
+  assert.deepEqual(s.room.size, { width: 200, depth: 3, height: 60 });
+  s.room.build(14, 18, 6);
+  assert.deepEqual(s.serialize().room, { w: 14, d: 18, h: 6 });
 });
 
 test('the Speed fader back at 100 %: with the next beat everything is on the music again', () => {

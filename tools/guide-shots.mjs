@@ -56,6 +56,15 @@ const ownSong = async (a) => {
 const select = (a, what) => a.js((w) => T.timeline.selectCue(T.engine.cues.find((c) => c.pattern === w || c.name === w)), what);
 /** The inspector and a strip of the 3D view beside it. */
 const inspector = async (a, name, strip) => { const r = await a.rect('#right'); await a.shot(name, { clip: [r.x - strip, r.y, r.w + strip, r.h], webp: WEBP }); };
+/** The 3D view alone, as full screen shows it (a window that is off the screen can't have the real thing). */
+const alone = async (a, name) => {
+  const view = (on) => a.js((on) => { for (const c of ['stage', 'stage-rest']) document.body.classList.toggle(c, on); window.dispatchEvent(new Event('resize')); }, on);
+  await view(true);
+  await sleep(700);
+  await a.shot(name, { webp: 82 });
+  await view(false);
+  await sleep(200);
+};
 const dialog = (a, name) => a.shot(name, { clip: '.ad:not([hidden])', pad: 8 });
 
 // ----------------------------------------------------------------- pictures
@@ -67,9 +76,15 @@ const SHOTS = {
       await a.click('[data-start="song"]');
       await a.file('[data-role="audio-file"]', SONG);
       await a.waitFor(() => T.showMaker.isOpen, 40000);
-      await at(a, 14.55);
+      await at(a, 14.8);
       await a.shot('maker', { webp: WEBP });
       await a.shot('maker-bar', { clip: '.vo-make', pad: 14 });
+      // the same song in both styles, over the whole window
+      await at(a, 21.1);
+      await alone(a, 'middle');
+      await a.js(() => [...document.querySelectorAll('.vo-make button')].find((b) => b.textContent.trim() === 'Stage').click());
+      await at(a, 14.55);
+      await alone(a, 'stage');
     });
   },
   async program() {
@@ -141,7 +156,7 @@ const SHOTS = {
       await a.js(() => T.shell.setWorkspace('live'));
       await sleep(500);
       await a.click('[data-act="auto"]');
-      await at(a, 14.3);
+      await at(a, 14.7);
       await a.js(() => T.transport.play());
       await sleep(250);
       await a.shot('live', { webp: WEBP });
@@ -201,11 +216,11 @@ const SHOTS = {
   },
 };
 
-// two windows at a time: more would only slow each other down
 writeSong();
 const wanted = process.argv.slice(2), todo = Object.keys(SHOTS).filter((k) => !wanted.length || wanted.includes(k));
 let failed = 0;
-await Promise.all([0, 1].map(async () => {
+// two windows at a time: more would only slow each other down (GUIDE_JOBS=1 on a busy computer)
+await Promise.all(Array.from({ length: Number(process.env.GUIDE_JOBS) || 2 }, async () => {
   for (let k; (k = todo.shift());) {
     try { await SHOTS[k](); console.log(k, 'ok'); } catch (e) { failed++; console.log(k, 'FAILED:', e.message); }
   }

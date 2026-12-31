@@ -9,7 +9,7 @@
 
 import * as THREE from 'three';
 import { LaserFrame, buildFrame, drawFrame, SEG_STRIDE, DOT_STRIDE } from './frame.js';
-import { LASER_MATERIALS, createLensMaterial, sheetGeometry, traceGeometry, beamGeometry, spotGeometry, lensGeometry } from '../viz/laserLight.js';
+import { LASER_MATERIALS, createLensMaterials, sheetGeometry, traceGeometry, beamGeometry, spotGeometry, lensGeometry } from '../viz/laserLight.js';
 
 export class LaserRig {
   /**
@@ -50,7 +50,9 @@ export class LaserRig {
     this.traces = add(traceGeometry(this._seg), LASER_MATERIALS.trace);
     this.beams = add(beamGeometry(this._dot), LASER_MATERIALS.beam);
     this.spots = add(spotGeometry(this._dot), LASER_MATERIALS.spot);
-    this.lens = add(lensGeometry(), createLensMaterial());
+    const [lens, aura] = createLensMaterials();
+    this.lens = add(lensGeometry(), lens);
+    this.aura = add(lensGeometry(), aura);
 
     this.blank();
   }
@@ -64,7 +66,7 @@ export class LaserRig {
   blank() {
     this._on = false;
     this.frame.clear();
-    for (const m of [this.sheets, this.traces, this.beams, this.spots, this.lens]) m.visible = false;
+    for (const m of [this.sheets, this.traces, this.beams, this.spots, this.lens, this.aura]) m.visible = false;
   }
 
   /**
@@ -86,7 +88,9 @@ export class LaserRig {
     const u = this.lens.material.uniforms, c = p.color || [1, 1, 1];
     u.uColor.value.setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace);
     u.uLevel.value = f.br;
+    u.uGlow.value = f.glow;
     this.lens.visible = f.br > 0.01;
+    this.aura.visible = f.glow > 0.02;
     this._on = true;
   }
 
@@ -94,8 +98,8 @@ export class LaserRig {
   drawPreview(ctx, w, h) { if (this._on) drawFrame(ctx, this.frame, w, h); }
 
   dispose() {
-    for (const m of [this.sheets, this.traces, this.beams, this.spots, this.lens]) m.geometry.dispose();
-    this.lens.material.dispose(); // (the other materials are shared by every projector)
+    for (const m of [this.sheets, this.traces, this.beams, this.spots, this.lens, this.aura]) m.geometry.dispose();
+    for (const m of [this.lens, this.aura]) m.material.dispose(); // (the other materials are shared by every projector)
     if (this._body) { this._body.geometry.dispose(); this._body.material.dispose(); }
     this.parent.remove(this.group);
   }

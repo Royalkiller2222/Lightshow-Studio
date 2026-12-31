@@ -746,7 +746,7 @@ export class TimelinePanel {
       const a = this.t(x0 - r.left), b = this.t(x1 - r.left);
       const rows = new Set([...this.tracksEl.querySelectorAll('.trk')].filter((row) => { const q = row.getBoundingClientRect(); return q.bottom > y0 && q.top < y1; }).map((row) => Number(row.dataset.track)));
       const hit = this.engine.cues.filter((c) => rows.has(c.track) && c.start < b && c.start + c.duration > a);
-      this.selection = new Set([...keep, ...hit]);
+      this.selection = new Set([...keep.filter((c) => this.engine.cues.includes(c)), ...hit]);
       this._markSelection();
     };
     const up = () => {
@@ -851,7 +851,7 @@ export class TimelinePanel {
         grab();
       }
       const tick = () => { // near the side: the view scrolls along
-        if (!drag.moved) return;
+        if (!drag.moved || gone()) return;
         const r = this.ruler.getBoundingClientRect(), px = drag.last.clientX;
         const d = px > r.right - EDGE ? 1 : px < r.left + EDGE && px > r.left - 60 && this.t0 > 0 ? -1 : 0;
         if (d) { const t0 = this.t0; this.scrollBy((d * 9) / this.pps); drag.x -= (this.t0 - t0) * this.pps; apply(drag.last); }
@@ -860,18 +860,23 @@ export class TimelinePanel {
       drag.raf = requestAnimationFrame(tick);
     };
     const apply = (ev) => { this._dragClips(drag, cue, ev); this._layoutClips(); this.o.onCueMoved?.(cue); };
+    const end = () => {
+      for (const [ev, fn] of [['pointermove', move], ['pointerup', up], ['pointercancel', up]]) window.removeEventListener(ev, fn);
+      cancelAnimationFrame(drag.raf);
+      document.body.classList.remove('dragging-clip');
+    };
+    /** Undone while the button was down (or another show is open): there is nothing left to drag. */
+    const gone = () => { if (this.engine.cues.includes(cue)) return false; drag.moved = false; end(); return true; };
     const move = (ev) => {
+      if (gone()) return;
       drag.last = ev;
       if (!drag.moved) { if (Math.abs(ev.clientX - drag.x) <= SLIP && Math.abs(ev.clientY - drag.y) <= SLIP * 2) return; start(); }
       apply(ev);
     };
     const up = (ev) => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
       if (ev.type === 'pointerup') move(ev); // where it was let go counts, whatever move events were lost
-      cancelAnimationFrame(drag.raf);
-      document.body.classList.remove('dragging-clip');
+      if (gone()) return;
+      end();
       if (drag.moved) {
         drag.moved = false;
         this._landClips(drag, cue.kind);
@@ -1018,6 +1023,7 @@ export class TimelinePanel {
     if (!this.transport.playing) this.transport.seek(m.t);
     let moved = false;
     const move = (ev) => {
+      if (!this.engine.markers.includes(m)) { up(); return; } // (undone while the button was down)
       if (!moved && Math.abs(ev.clientX - e.clientX) <= SLIP) return;
       moved = true;
       const t = this.t(ev.clientX - r.left);
@@ -1025,7 +1031,7 @@ export class TimelinePanel {
     };
     const up = () => {
       for (const [ev, fn] of [['pointermove', move], ['pointerup', up], ['pointercancel', up]]) window.removeEventListener(ev, fn);
-      if (moved) { this.engine.markers.sort((a, b) => a.t - b.t); this.o.onEdit?.(); this.o.onSelect?.('marker', m); }
+      if (moved && this.engine.markers.includes(m)) { this.engine.markers.sort((a, b) => a.t - b.t); this.o.onEdit?.(); this.o.onSelect?.('marker', m); }
     };
     for (const [ev, fn] of [['pointermove', move], ['pointerup', up], ['pointercancel', up]]) window.addEventListener(ev, fn);
   }

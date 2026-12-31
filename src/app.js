@@ -48,7 +48,7 @@ import { LaserRig } from './laser/LaserRig.js';
 import { allPatterns, addImported, removeImported, patternByKey } from './laser/patterns.js';
 import { importIlda, MAX_FILE_BYTES } from './laser/ilda.js';
 import { Rig } from './core/Rig.js';
-import { laserSpots, matchSpots, stageSides } from './core/rigs.js';
+import { LASER_COUNTS, laserSpots, middleSpots, matchSpots, middleOf, rayTracks, stageSides, voicesOf } from './core/rigs.js';
 import { serializeProject, applyProject, History, Blobs } from './core/project.js';
 import { ShowFiles } from './core/ShowFiles.js';
 import { DEMO_SHOW, HIGHLIGHT, SONG_NAME as DEMO_SONG, demoSong, forgetDemoSong } from './demo/demo.js';
@@ -119,7 +119,7 @@ scene.add(ambient);
 const hub = new UniverseHub();
 const room = new Room(scene);
 room.build(14, 18, 6);
-const views = new Views(camera, controls, room);
+const views = new Views(camera, controls, room, () => middleOf(standing()));
 const houseLight = new HouseLight(scene);
 const atmosphere = new Atmosphere({ scene, renderer, ambient, houseLight, hazeUniform });
 
@@ -127,6 +127,8 @@ const atmosphere = new Atmosphere({ scene, renderer, ambient, houseLight, hazeUn
 const patch = new Patch();
 const rig = new Rig({ hub, scene, patch, room });
 const fixtures = rig.fixtures;
+/** Where the lasers stand and which way they look: [{ pos, rot }]. */
+const standing = () => fixtures.filter((f) => f.laser).map((f) => ({ pos: f.getPosition(new THREE.Vector3()).toArray(), rot: f.getRotation() }));
 const spots = new SpotPool(scene); // the light they throw on the floor and walls
 const truss = new Truss(scene, room); // what they hang from
 const hangs = (f) => !!fixtureType(f.typeKey)?.onTruss;
@@ -333,6 +335,7 @@ const stage = new Stage(() => shell.workspace); // the 3D view alone, full scree
 let masters = null; // Live's masters, put aside while a video is made
 const video = new VideoExport({ // the show as a video file
   canvas, audio, transport, bridge: window.videoBridge,
+  arriving: () => arriving(),
   name: () => project.name,
   length: () => (audio.buffer ? audio.duration : transport.loopEnd),
   begin: (size) => {
@@ -349,6 +352,8 @@ const video = new VideoExport({ // the show as a video file
   picture: (t, dt) => { transport.held = t; step(dt); draw(dt); },
   end: () => { if (masters) Object.assign(engine.masters, masters); masters = null; transport.held = null; held = null; resize(); last = drawn = performance.now(); },
 });
+/** Is a show or a song still on its way? */
+const arriving = () => reading > 0 || files.arriving;
 function openVideo() {
   if (shell.workspace === 'build') shell.setWorkspace('program'); // the show is seen from there
   video.open();
@@ -416,12 +421,12 @@ async function startSoundInput() {
 let autoFrom = []; // what the show it runs was made from
 function feedAuto(sides) {
   const song = engine.autoSettings.source === 'input' ? null : audio.buffer;
-  const now = [engine.auto, song, transport.bpm, transport.beatOffset, engine.autoSettings, engine.songMap, autoSeed, sides.lanes.join(), sides.leanSign, engine.palettes, engine.palettes.length];
+  const now = [engine.auto, song, transport.bpm, transport.beatOffset, engine.autoSettings, engine.songMap, autoSeed, sides.lanes.join(), sides.tracks.join('|'), sides.leanSign, engine.palettes, engine.palettes.length];
   if (now.every((x, i) => x === autoFrom[i])) return;
   autoFrom = now;
-  engine.auto.follow(song && generateShow(songAnalysis(), engine.autoSettings, { palettes: engine.palettes, rig: sides, seed: autoSeed, leanSign: sides.leanSign }), engine.palettes);
+  engine.auto.follow(song && generateShow(songAnalysis(), engine.autoSettings, { palettes: engine.palettes, rig: sides, seed: autoSeed, leanSign: sides.leanSign }), engine.palettes, sides.tracks);
 }
-function setAutoSettings(next) {
+function setAutoSettings(next, { record = true } = {}) {
   const prev = engine.autoSettings;
   engine.autoSettings = normalizeAutoSettings(next);
   engine.auto?.setSettings(engine.autoSettings);
@@ -429,7 +434,7 @@ function setAutoSettings(next) {
     if (engine.autoSettings.source === 'input') startSoundInput();
     else audio.stopInput();
   }
-  history.record();
+  if (record) history.record();
   autoPanel.sync();
 }
 const projectorCount = () => Math.max(1, engine.projectors().length);
@@ -443,7 +448,8 @@ function projectorSides() {
   const projs = engine.projectors();
   const rig = projs[0]?.laser || fallbackLaser;
   rig.group.updateWorldMatrix(true, false);
-  return { projs, ...stageSides(projs.map((p) => p.root.position.x)), leanSign: rig.group.matrixWorld.elements[0] < 0 ? -1 : 1 };
+  const xs = projs.map((p) => p.root.position.x);
+  return { projs, ...stageSides(xs), tracks: rayTracks(xs), voices: voicesOf(xs).length, leanSign: rig.group.matrixWorld.elements[0] < 0 ? -1 : 1 };
 }
 
 /** What the analysis heard (cached per song + grid). */
@@ -484,29 +490,34 @@ function resetSongMap() {
 const autoTracks = () => engine.tracks.filter((t) => t.auto);
 /** The loaded song, as the Auto tracks written for it remember it. */
 const autoSong = () => `${audio.name}|${Math.round(audio.duration)}`;
-/** Is there an Auto show for the song that's loaded? (One from before v0.19 doesn't say which it was for.) */
-const hasAutoShow = () => { const t = autoTracks(); return t.length > 0 && t.every((x) => x.auto === true || x.auto === autoSong()); };
+/** Was this Auto track written for that song ({ name, length })? A second more or less is the same one, saved anew. (Before v0.19 they didn't say.) */
+const writtenFor = (t, song) => t.auto === true || (t.auto.startsWith(`${song.name}|`) && Math.abs(Number(t.auto.slice(song.name.length + 1)) - song.length) <= 1);
+/** Is there an Auto show for the song that's loaded? */
+const hasAutoShow = () => { const t = autoTracks(); return t.length > 0 && t.every((x) => writtenFor(x, { name: audio.name, length: audio.duration })); };
 
-/** Write an Auto show: replaces earlier Auto tracks + markers (one undo step). quiet: say nothing. */
-function pregenerate({ quiet = false } = {}) {
-  if (!audio.buffer) return;
-  const an = songAnalysis();
-  const s = engine.autoSettings;
-  const rig = projectorSides();
-  const show = generateShow(an, s, { palettes: engine.palettes, rig, seed: autoSeed++, leanSign: rig.leanSign });
-  setAuto(false);
+/**
+ * The Auto show for the loaded song, on the timeline, in place of the one before.
+ * (Recorded by whoever asked for it.) Returns what was heard and what was made of it.
+ */
+function writeAuto() {
+  const an = songAnalysis(), rig = projectorSides();
+  const show = generateShow(an, engine.autoSettings, { palettes: engine.palettes, rig, seed: autoSeed++, leanSign: rig.leanSign });
   for (const t of autoTracks()) engine.removeTrack(t.id);
   engine.markers = engine.markers.filter((m) => !m.auto);
   // mood palettes the show doesn't have yet (Sunrise, Deep…) join it, editable like any palette
   for (const p of show.palettes) if (!engine.palettes.some((x) => x.id === p.id)) engine.palettes.push(p);
   // "Auto" carries the show on every laser. The sides' tracks sit above it: while
   // one of their clips lasts it wins that side's lasers, then the main one is back.
-  const lane = {};
+  // (From the middle: four tracks, each for its own group of lasers as far as there are enough.)
+  const lane = {}, side = (k) => rig.projs.filter((_, i) => rig.lanes[i] === k), rays = (k) => rig.projs.filter((_, i) => rig.tracks[k].includes(i));
+  const TRACKS = { left: [rig.apart ? 'Auto left' : 'Auto odd', () => side(0)], right: [rig.apart ? 'Auto right' : 'Auto even', () => side(1)], all: ['Auto', () => null],
+    v0: ['Auto 1', () => rays(0)], v1: ['Auto 2', () => rays(1)], v2: ['Auto 3', () => rays(2)], v3: ['Auto 4', () => rays(3)] };
   let index = 0;
-  for (const [key, name, side] of [['left', rig.apart ? 'Auto left' : 'Auto odd', 0], ['right', rig.apart ? 'Auto right' : 'Auto even', 1]]) {
-    if (show.cues.some((c) => c.lane === key)) lane[key] = engine.addTrack({ name, kind: 'laser', index: index++, auto: autoSong(), target: rig.projs.filter((_, i) => rig.lanes[i] === side) });
+  for (const key of show.lanes) {
+    if (!show.cues.some((c) => c.lane === key)) continue;
+    const [name, on] = TRACKS[key], target = on();
+    lane[key] = engine.addTrack({ name, kind: 'laser', index: index++, auto: autoSong(), target: target?.length ? target : null });
   }
-  lane.all = engine.addTrack({ name: 'Auto', kind: 'laser', index, auto: autoSong() });
   for (const c of show.cues) {
     const track = lane[c.lane];
     if (!track) continue;
@@ -524,9 +535,17 @@ function pregenerate({ quiet = false } = {}) {
   }
   engine.markers.sort((a, b) => a.t - b.t);
   engine.syncTracks();
-  shell.setWorkspace('program');
   timeline.selectCue(null);
   timeline.render();
+  return { an, show };
+}
+/** Write an Auto show: replaces earlier Auto tracks + markers (one undo step). quiet: say nothing. */
+function pregenerate({ quiet = false } = {}) {
+  if (!audio.buffer) return;
+  setAuto(false);
+  fitLasers();
+  shell.setWorkspace('program');
+  const { an, show } = writeAuto();
   history.record();
   if (quiet) return;
   if (!transport.playing) { transport.seek(0); transport.play(); } // watch it
@@ -572,29 +591,53 @@ const autoDialog = new AutoShowDialog({
 // the 3D view to change its mood while you watch.
 const LASER_NAMES = { 1: ['Laser'], 2: ['Laser left', 'Laser right'], 3: ['Laser left', 'Laser middle', 'Laser right'],
   4: ['Laser far left', 'Laser left', 'Laser right', 'Laser far right'],
-  6: ['Laser far left', 'Laser left', 'Laser middle left', 'Laser middle right', 'Laser right', 'Laser far right'] };
-/** n projectors of a ready-made rig as show-file fixtures, placed for a room of that size. */
-const laserRig = (n, size = room.size) => laserSpots(n, size).map((s, i) => ({
+  6: ['Laser far left', 'Laser left', 'Laser middle left', 'Laser middle right', 'Laser right', 'Laser far right'],
+  middle: ['Left lower', 'Left upper', 'Middle lower', 'Middle upper', 'Right lower', 'Right upper'].map((x) => `Laser ${x.toLowerCase()}`) };
+/** A ready-made rig (n lasers across the stage, or 'middle') as show-file fixtures, placed for a room of that size. */
+const laserRig = (n, size = room.size) => (n === 'middle' ? middleSpots(size) : laserSpots(n, size)).map((s, i) => ({
   type: 'laser', universe: 1, startAddress: null, label: LASER_NAMES[n][i], pos: s.pos, rot: s.rot, laser: s.flip ? { flipX: true } : undefined,
 }));
-/** How many lasers, when they stand like a ready-made rig; null for a rig of the user's own. */
-function readyLasers() {
-  const v = new THREE.Vector3();
-  return matchSpots(engine.projectors().map((p) => ({ pos: p.getPosition(v).toArray(), rot: p.getRotation() })), room.size);
-}
-/** Swap the ready-made lasers for n others (recorded with the show that's made next). */
+/** Which ready-made rig the lasers stand like: how many there are across the stage, or 'middle'; null for a rig of the user's own. */
+const readyLasers = () => matchSpots(standing(), room.size);
+/** Swap the ready-made lasers for others (recorded with the show that's made next). Without any lasers: put them there. */
 function setLasers(n) {
-  if (!readyLasers()) return; // (a rig of the user's own)
-  prefs.set('make.lasers', n);
+  if (!readyLasers() && engine.projectors().length) return; // (a rig of the user's own)
+  if (n !== 'middle') prefs.set('make.lasers', n);
   for (const p of engine.projectors()) rig.remove(p);
   for (const f of laserRig(n)) rig.restore(f);
-  for (const t of engine.tracks) if (t.kind === 'laser' && !t.auto) t.target = null; // (its projectors are gone)
+  for (const t of engine.tracks) if (t.kind === 'laser') t.target = null; // (its projectors are gone)
+  views.refresh();
+}
+const acrossStage = () => { const n = prefs.get('make.lasers', 3); return LASER_COUNTS.includes(n) ? n : 3; };
+/**
+ * A ready-made rig stands the way the show's style wants it. (One of the user's own stays
+ * as it is. A show without lasers gets those in the middle, which that style is about;
+ * across the stage the stand-in plays, as it always did.) Returns whether they changed.
+ */
+function fitLasers() {
+  const now = readyLasers(), middle = engine.autoSettings.style === 'middle', none = !engine.projectors().length;
+  const change = middle ? now !== 'middle' && (!!now || none) : now === 'middle';
+  if (change) setLasers(middle ? 'middle' : acrossStage());
+  return change;
+}
+/**
+ * Auto's settings, changed in Live. Another style moves the lasers right away, and an
+ * Auto show on the timeline was written for the ones before: it is written again.
+ */
+function setLiveAuto(next) {
+  const was = engine.autoSettings.style;
+  setAutoSettings(next, { record: false });
+  if (engine.autoSettings.style !== was) {
+    const again = !!audio.buffer && hasAutoShow();
+    if (fitLasers() && again) { writeAuto(); toast('The Auto show on the timeline was made again for these lasers. Ctrl+Z brings the other one back.', { kind: 'ok', ms: 5000 }); }
+  }
+  history.record();
 }
 
 const showMaker = new ShowMaker(document.getElementById('overlay'), {
   getSettings: () => engine.autoSettings,
-  setSettings: setAutoSettings,
-  remake: () => { if (audio.buffer) pregenerate({ quiet: true }); else commit(); },
+  setSettings: (s) => { prefs.set('make.style', s.style); setAutoSettings(s, { record: false }); },
+  remake: () => { if (audio.buffer) pregenerate({ quiet: true }); else { fitLasers(); commit(); } },
   lasers: readyLasers,
   setLasers,
   onMore: () => autoDialog.open(),
@@ -606,9 +649,9 @@ async function makeSongShow(file) {
   const was = history.present;
   const mayUse = async () => history.present === was || files.mayLeave(); // (changed while the song was being read: that isn't lost without asking either)
   const onRead = () => { // it is a song: now the show on screen may go
-    const n = prefs.get('make.lasers', 3), r = EMPTY_SHOW.room; // (not the room that is on screen now)
+    const style = prefs.get('make.style', 'middle') === 'stage' ? 'stage' : 'middle', r = EMPTY_SHOW.room; // (not the room that is on screen now)
     const title = file.name.replace(/\.[a-z0-9]+$/i, '').trim() || 'My show';
-    files.replace({ ...structuredClone(EMPTY_SHOW), tracks: [], fixtures: laserRig(LASER_NAMES[n] ? n : 3, { width: r.w, depth: r.d, height: r.h }), settings: { ...EMPTY_SHOW.settings, house: false } }, { name: title });
+    files.replace({ ...structuredClone(EMPTY_SHOW), tracks: [], fixtures: laserRig(style === 'middle' ? 'middle' : acrossStage(), { width: r.w, depth: r.d, height: r.h }), settings: { ...EMPTY_SHOW.settings, house: false }, auto: { style } }, { name: title });
     shell.setWorkspace('program');
     views.reset('program');
   };
@@ -637,7 +680,7 @@ async function takeSong(file) {
 
 const autoPanel = new AutoPanel(live.autoRoot, {
   getSettings: () => engine.autoSettings,
-  setSettings: setAutoSettings,
+  setSettings: setLiveAuto,
   isOn: () => !!engine.auto,
   toggle: () => setAuto(!engine.auto),
   onPregenerate: () => { shell.setWorkspace('program'); autoShow(); },
@@ -732,12 +775,14 @@ function alignBars() {
   if (an.phase) transport.beatOffset = an.first; // (the analysis re-reads on the new grid when next asked — cheap, the listening is cached)
 }
 
-function setRoom(w, d, h) {
+/** The room in another size, and what goes by it. */
+function sizeRoom(w, d, h) {
   room.build(w, d, h);
-  houseLight.setRoom(w, d, h);
-  placement.setTrussY(h - 0.6); // hang drag-placed fixtures just below the ceiling
-  commit();
+  const { width, depth, height } = room.size; // (what it could have)
+  houseLight.setRoom(width, depth, height);
+  placement.setTrussY(height - 0.6); // hang drag-placed fixtures just below the ceiling
 }
+function setRoom(w, d, h) { sizeRoom(w, d, h); commit(); }
 
 /** The + in the library: into the next free spot, as a mirrored pair when that's switched on. */
 function addFixture(key) {
@@ -798,17 +843,20 @@ async function loadSong(src, { forShow = false, found = false, quiet = false, ma
     if (turn !== songTurn) return null;
     if (mayUse) { listening(); if (!(await mayUse()) || turn !== songTurn) return null; }
     if (onRead) { onRead(); turn = ++songTurn; } // (it may have put another show on screen, which sends the song away)
+    const none = !audio.buffer;
     transport.pause();
     audio.setBuffer(buffer, src.name);
     if (src.name !== DEMO_SONG) forgetDemoSong();
     transport.seek(0);
     // The tempo stays when it was made for this very song: an opened show's own
     // song (which may have got another file name since), or one whose tempo the
-    // user set by hand and loads again.
-    const own = project.song, long = own && !!own.length && Math.abs(own.length - audio.duration) >= 1;
-    const kept = !!own && (forShow || (!long && (found || (transport.byHand && own.name === src.name))));
+    // user set by hand and loads again. A show whose song is missing gets one of
+    // just that length: that will be it, also from the Load song button.
+    const own = project.song, off = own?.length ? Math.abs(own.length - audio.duration) : 0;
+    if (own?.length && none && off < 0.5 && own.name !== DEMO_SONG) found = true;
+    const kept = !!own && (forShow || (off < 1 && (found || (transport.byHand && own.name === src.name))));
     let tempo = null;
-    if (kept) { if (own.name !== src.name) for (const t of autoTracks()) t.auto = autoSong(); } // (still that song's Auto show)
+    if (kept) { for (const t of autoTracks()) if (t.auto !== true && writtenFor(t, own)) t.auto = autoSong(); } // (still that song's Auto show)
     else {
       tempo = analyzeTempo(audio.buffer);
       transport.bpm = tempo.bpm;
@@ -920,6 +968,7 @@ const files = new ShowFiles({
     views.reset(shell.workspace); // (its room has another size)
     setAuto(false);
     showMaker.hide(); // (it belongs to the show before; makeSongShow brings it back)
+    for (const d of [autoDialog, importRigDialog, video, palette]) if (d.isOpen) d.close(); // (what they show was about that one too)
     timeline.stopLoop();
     showName();
     topBar.syncBpm();
@@ -1053,11 +1102,7 @@ async function readRigFile(file) {
 function applyRigImport({ entries, room: size, replace, fit, show = null, replaceCues = true }) {
   deselectAll();
   if (replace) rig.clear();
-  if (fit) {
-    room.build(size.width, size.depth, size.height);
-    houseLight.setRoom(size.width, size.depth, size.height);
-    placement.setTrussY(size.height - 0.6);
-  }
+  if (fit) sizeRoom(size.width, size.depth, size.height);
   let made = 0;
   for (const e of entries) if (rig.restore(e)) made++;
   if (show) addImportedShow(show, replaceCues);
@@ -1123,6 +1168,12 @@ function commands() {
   add('Show', 'Load a song…', () => timeline.pickAudio(), { words: 'music mp3 wav audio import open track' });
   add('Show', 'Make an Auto show from the song', inProgram(autoShow), { words: 'automatic generate pregenerate program lasers' });
   add('Show', 'Auto show: every setting…', () => autoDialog.open(), { when: () => !!audio.buffer, words: 'song map sections mood intensity' });
+  for (const [style, where, words] of [['middle', 'in the middle', 'rays beams flow front'], ['stage', 'across the stage', 'sheets shapes tunnels left right']]) add('Show', `Auto show with the lasers ${where}`, inProgram(() => {
+    prefs.set('make.style', style);
+    setAutoSettings({ ...engine.autoSettings, style }, { record: false });
+    pregenerate({ quiet: true });
+    showMaker.show('Your Auto show');
+  }), { when: () => !!audio.buffer && engine.autoSettings.style !== style, words: `style ${words}` });
   if (VideoExport.possible) add('Show', 'Save as a video…', openVideo, { words: 'export record movie film mp4 youtube share render' });
   add('Show', 'Watch full screen', () => stage.toggle(), { keys: 'F', words: 'fullscreen projector big' });
   for (const m of MOVES) add(them, `${m.label}: ${m.hint.toLowerCase()}`, onLasers((v) => v.toggleMove(m.key)), { when: lasers, words: 'move music beat effect animate' });
@@ -1306,10 +1357,10 @@ const demoReady = async () => { const b = await demoSong(audio.ctx); await liste
 /** The demo on screen gets its song (if it is still the demo by the time that's ready, and nobody picked another). */
 async function demoSongOn(play) {
   if (reading && !play) return; // (the user's own song is on its way)
-  const making = toast('Making the demo song…', { ms: 60000 }), turn = songTurn;
+  const making = play ? toast('Making the demo song…', { ms: 60000 }) : () => {}, turn = songTurn; // (in the background nobody waits for it)
   const buffer = await demoReady();
   making();
-  if (turn !== songTurn || project.song?.name !== DEMO_SONG || audio.buffer) return; // (the user's own song came first)
+  if (turn !== songTurn || project.song?.name !== DEMO_SONG || audio.buffer || video.busy) return; // (the user's own song came first)
   await loadSong({ name: DEMO_SONG, buffer }, { forShow: true });
   if (play) transport.play();
 }
@@ -1374,7 +1425,9 @@ const building = () => shell.workspace === 'build' && !stage.on && !video.busy;
 /** The show moves on by dt seconds: clock, Auto, engine. */
 function step(dt) {
   // No track loaded: the free-running clock loops over the show (last cue end).
-  transport.loopEnd = engine.cues.reduce((m, c) => Math.max(m, c.start + c.duration), 0);
+  let last = 0;
+  for (const c of engine.cues) last = Math.max(last, c.start + c.duration);
+  transport.loopEnd = last;
   transport.update(dt);
   // Feed the current viewport selection to the "Selection" cue group.
   const sel = editTools.selected;
@@ -1389,6 +1442,8 @@ function step(dt) {
     autoBeat = input ? ear.run(dt) : transport.running ? transport.beat : autoBeat + (dt * transport.bpm) / 60;
     const sides = projectorSides();
     engine.auto.lanes = sides.lanes;
+    engine.auto.tracks = sides.tracks;
+    engine.auto.voices = sides.voices;
     engine.auto.leanSign = sides.leanSign;
     feedAuto(sides);
     engine.auto.update({ beat: autoBeat, time: transport.running && !input ? transport.time : null, bands, lean: input ? 0 : audio.lean(), pulse: input ? ear.sure : null, dt, palettes: engine.palettes });

@@ -5,7 +5,8 @@
 // at most one of each kind. They run on the song's beat (so every cue stays in
 // step, and moving a cue keeps it on the beat) and on top of whatever the cue
 // already does: its set values or its keyframes. "Follow the sound" listens to
-// the song instead of counting it.
+// the song instead of counting it. Burst and Swish count from the clip's own
+// start: put a clip on a note, and the light jumps with that note and lands softly.
 //
 // Pure functions of the beat and the sound's level: the same moment always
 // looks the same, also when paused or scrubbing. No DOM; Node-testable.
@@ -37,11 +38,22 @@ export const SOUNDS = [
 const hit = (beat, every, fall = 4) => Math.exp(-frac(beat / every) * fall);
 
 /**
+ * How far something thrown at the clip's start still has to go: 1 at once, then
+ * mostly there in no time and drifting on towards 0 for the rest of the clip. That
+ * soft landing is what makes one look flow into the next. clip: { t, d } seconds
+ * since its start, and its length.
+ */
+const throwLeft = ({ t, d }) => { const x = t / clamp(d * 0.2, 0.05, 1.1); return 0.78 * Math.exp(-x) + 0.22 * Math.exp(-0.32 * x); };
+const LONG_AGO = { t: 1e6, d: 4 };
+
+/**
  * The moves. Each changes the cue's values for one moment:
- *   apply(p, beat, m, hear) — p: a copy of the values, safe to change; beat:
- *   beats since bar 1; m: { amount 0..1, every (beats), dir ±1, to }; hear:
- *   { bass, mid, high } 0..1 now.
- * `rates`: which "how often" choices make sense; `dir`: it has a direction.
+ *   apply(p, beat, m, hear, clip) — p: a copy of the values, safe to change;
+ *   beat: beats since bar 1; m: { amount 0..1, every (beats), dir ±1, to };
+ *   hear: { bass, mid, high } 0..1 now; clip: { t, d } seconds since the clip
+ *   began, and its length.
+ * `rates`: which "how often" choices make sense (null: it happens once, or all
+ * the time); `dir`: it has a direction.
  */
 export const MOVES = [
   {
@@ -58,6 +70,11 @@ export const MOVES = [
     key: 'spin', label: 'Spin', hint: 'Turns round and round', dir: true, noAmount: true, everyLabel: 'One turn',
     defaults: { amount: 1, every: 16, dir: 1 }, rates: [2, 4, 8, 16, 32],
     apply(p, beat, m) { p.rotZ += (m.dir || 1) * TAU * frac(beat / m.every); },
+  },
+  {
+    key: 'swing', label: 'Swing', hint: 'Turns left and right like a pendulum, furthest out on the beat',
+    defaults: { amount: 0.5, every: 4 }, rates: [1, 2, 4, 8, 16],
+    apply(p, beat, m) { p.rotZ += 1.7 * m.amount * Math.cos((TAU * beat) / m.every); },
   },
   {
     key: 'sway', label: 'Sway', hint: 'Swings from side to side',
@@ -98,6 +115,21 @@ export const MOVES = [
       p.size *= 1 + 0.4 * m.amount * (v - 0.4);
     },
   },
+  {
+    key: 'burst', label: 'Burst', hint: 'Bursts open when the clip starts, white-hot, then glides to a stop',
+    defaults: { amount: 1 }, rates: null,
+    apply(p, beat, m, hear, clip) {
+      p.size *= 1 - 0.94 * m.amount * throwLeft(clip);
+      const hot = m.amount * Math.exp(-clip.t / clamp(clip.d * 0.1, 0.04, 0.3));
+      p.color = p.color.map((c) => c + (1 - c) * 0.55 * hot);
+      p.brightness *= 1 + 0.6 * hot;
+    },
+  },
+  {
+    key: 'swish', label: 'Swish', hint: 'Sweeps in from the side when the clip starts', dir: true,
+    defaults: { amount: 0.6, dir: 1 }, rates: null,
+    apply(p, beat, m, hear, clip) { p.rotZ += (m.dir || 1) * Math.PI * m.amount * throwLeft(clip); },
+  },
 ];
 
 export const MOVE_BY_KEY = Object.fromEntries(MOVES.map((m) => [m.key, m]));
@@ -107,11 +139,11 @@ export function newMove(key) { return { ...MOVE_BY_KEY[key].defaults }; }
 
 export function hasMoves(cue) { if (cue.moves) for (const _ in cue.moves) return true; return false; }
 
-/** Run every move of `moves` on the values in `p` (which is changed). */
-export function applyMoves(moves, p, beat, hear = null) {
+/** Run every move of `moves` on the values in `p` (which is changed). clip: see MOVES (none: it began long ago). */
+export function applyMoves(moves, p, beat, hear = null, clip = LONG_AGO) {
   for (const def of MOVES) {
     const m = moves[def.key];
-    if (m) def.apply(p, beat, m, hear);
+    if (m) def.apply(p, beat, m, hear, clip);
   }
   p.size = clamp(p.size, 0, 3);
   p.brightness = clamp(p.brightness, 0, 1);
