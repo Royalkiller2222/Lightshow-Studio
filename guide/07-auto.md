@@ -135,4 +135,7 @@ While Auto is on it plays **instead of your laser tracks**. Looks for the lights
 go on as before. **Write a show from the song…** puts the show on the timeline,
 where you can change it.
 
-In Simple you choose the intensity; Pro has all the settings above.
+In Simple you choose the intensity and where the lasers stand; Pro has all the
+settings above. **Middle** or **Stage** moves the lasers right away. If there's an
+Auto show on your timeline, it's made again for them (**Ctrl+Z** brings the other
+one back).

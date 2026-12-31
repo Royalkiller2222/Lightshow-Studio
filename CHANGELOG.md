@@ -122,7 +122,8 @@ code-signed yet); click **More info → Run anyway**.
 ### Real lights over DMX
 - More than one universe works properly now: before, some receivers got
   mixed-up or missing data.
-- The show keeps running, and the DMX with it, when the window is minimised.
+- The show keeps running, and the DMX with it, when the window is minimised. And
+  the lights don't stutter any more when the PC is busy with something else.
 - New lights get free addresses in the next universe when one is full.
 - The ready-made looks for moving heads aim at the room instead of swinging
   to the back wall.

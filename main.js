@@ -9,6 +9,7 @@
 process.env.UV_THREADPOOL_SIZE ??= '12'; // file work and host names share these threads: a server that doesn't answer keeps some of them
 
 const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const os = require('os');
 const path = require('path');
 const { ArtNetSender, ArtNetReceiver, SacnSender } = require('./dmx-io.js');
 const { registerUpdater } = require('./updater.js');
@@ -92,6 +93,11 @@ app.whenReady().then(() => {
   } catch (e) {
     console.warn('Art-Net input unavailable (port 6454 busy?):', e.message);
   }
+
+  // A PC that is busy with something else (a render, a virus scan) must not make the lights
+  // stutter: this process, which feeds them and does next to nothing besides, goes before
+  // ordinary programs. The window's own processes stay ordinary ones.
+  try { os.setPriority(os.constants.priority.PRIORITY_HIGH); } catch { /* not allowed to: then it runs like the others */ }
 
   // 40 Hz hardware output tick. Windows timers are coarse (a plain 25 ms
   // interval fires every 31), so each one is set to when it is due. (By a clock

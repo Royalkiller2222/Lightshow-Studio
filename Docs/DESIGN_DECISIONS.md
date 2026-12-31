@@ -58,6 +58,11 @@ as a **clip**: see "One word for each thing".)
   the main process paces the wire.
 - **Each tick is set to when it is due** (v0.19.0). Windows timers are coarse: a plain
   `setInterval(25)` fired every 31 ms, 32 times a second instead of 40.
+- **The main process runs at high priority** (v0.19.0). With the processor full (Blender
+  rendering), packets came in gaps of up to 205 ms now and then; at high priority never more
+  than 32 ms, over the same minutes, taking turns. "Above normal" made no difference. It can
+  have it because it does next to nothing: **keep heavy work out of the main process**, now
+  more than ever. Its child processes (page, graphics) don't inherit it.
 - **Every packet is a copy.** `socket.send` reads its buffer later; with one shared packet
   buffer, all universes of a tick could go out with the last one's data. And sACN counts
   its sequence *per universe*: with one counter, receivers drop packets as out of order.
