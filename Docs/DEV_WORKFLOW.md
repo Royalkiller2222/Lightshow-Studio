@@ -216,6 +216,12 @@ Windows rounds `setInterval` up to its 15.6 ms clock: 25 ms becomes 31. And a mi
 window gets no frames, so anything that must go on (DMX, live Auto) can't hang on
 `requestAnimationFrame` alone.
 
+### Gotcha 9 — the Node that builds the releases
+GitHub runs `npm test` with Node 20. Electron's own Node (`ELECTRON_RUN_AS_NODE=1`) says 20 as
+well but has a newer engine: `Map.groupBy` passed here and stopped the v0.19.0 release there.
+In tests, and in modules tests import, use nothing newer than Node 20. When a test fails there,
+the run's annotations say which (readable without a login).
+
 ### Gotcha 8 — native encoders
 WebCodecs says what it can do with `isConfigSupported`, and it differs per PC: ask, then
 fall back. Constant-quality video isn't offered here. How much silence an audio encoder puts

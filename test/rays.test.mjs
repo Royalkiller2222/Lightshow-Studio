@@ -138,7 +138,7 @@ test('never one figure over and over, never one colour alone', () => {
     }
     for (const c of show.cues) assert.ok(c.colorRef.mode === 'mix' && new Set(c.colorRef.of).size > 1, `${c.pattern} at ${c.start} has one colour`);
     // where every laser shines at once, they don't all have the same ones
-    const starts = Map.groupBy(show.cues, (c) => c.start);
+    const starts = new Map(); for (const c of show.cues) starts.set(c.start, [...(starts.get(c.start) || []), c]); // (Map.groupBy: not in Node 20, which builds the releases)
     for (const [t, all] of starts) if (all.length === 4) assert.ok(new Set(all.map((c) => String(c.colorRef.of))).size >= 3, `at ${t}`);
     assert.ok(show.cues.filter((c) => c.params.trail).length > show.cues.length / 2, 'most of it leaves a trail');
   }
