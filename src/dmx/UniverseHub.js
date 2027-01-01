@@ -25,12 +25,6 @@ export class UniverseHub {
     this.getUniverse(universe)[address - 1] = value & 0xff;
   }
 
-  /** 16-bit value: coarse at address, fine at address+1. */
-  setChannel16(universe, address, value) {
-    this.setChannel(universe, address, value >> 8);
-    this.setChannel(universe, address + 1, value & 0xff);
-  }
-
   /** Zero every channel no fixture is patched to: nothing would ever do it. entries: the patch. */
   clearUnowned(entries) {
     for (const [id, data] of this.universes) {

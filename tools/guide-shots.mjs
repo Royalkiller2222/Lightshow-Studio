@@ -6,18 +6,20 @@
 //
 // Pictures with light in them are WebP (a sixth of the size), windows full of
 // text are PNG. The song in them is the demo's own, under another name: never
-// use a real one, the guide is public.
+// use a real one, the guide is public. The lasers in `real` are made up
+// (test/lib/lasers.mjs), and so is the USB adapter: nothing real is switched on.
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { makeSong } from '../src/demo/song.js';
+import { etherDream, idnProjector, laserCube } from '../test/lib/lasers.mjs';
 import { APP, sleep, withApp } from './drive.mjs';
 
 const OUT = path.join(APP, 'guide/img'), WEBP = 90;
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'lightshow-guide-'));
 const SONG = path.join(TMP, 'My song.wav'), QLC = path.join(APP, 'test/lib/club-rig.qxw');
-const OPTS = { shots: OUT, expose: ['engine', 'transport', 'audio', 'shell', 'timeline', 'showMaker', 'updates'] };
+const OPTS = { shots: OUT, expose: ['engine', 'transport', 'audio', 'shell', 'timeline', 'showMaker', 'updates', 'fixtures', 'real', 'laserDialog', 'realLights', 'lightsDialog', 'channelsDialog', 'changeLasers'] };
 
 // ---------------------------------------------------------------- material
 function writeSong() {
@@ -205,6 +207,42 @@ const SHOTS = {
       await sleep(300);
       await dialog(a, 'update');
     });
+  },
+  async real() {
+    const made = await Promise.all([etherDream({ tcp: 7765, udp: 7654 }), idnProjector({ port: 7255 }), laserCube({ cmd: 45457, data: 45458 })]);
+    try {
+      await withApp({ ...OPTS, size: [1440, 1000] }, async (a) => {
+        await demo(a);
+        await a.js(() => T.changeLasers({ above: true })); // (the way it is meant with real ones)
+        await at(a, 14.05);
+        await a.js(() => { T.laserDialog.open(); T.real.ask('127.0.0.1'); });
+        await a.waitFor(() => T.real.devices.length === 3, 8000);
+        await a.js(() => { const d = T.real.devices; T.real.places().forEach((p, i) => T.real.connect(p, d[i])); T.laserDialog.openId = d[0].id; T.laserDialog.render(true); });
+        await a.waitFor(() => T.real.states.size === 3 && [...T.real.states.values()].every((s) => s.state === 'ready'), 8000);
+        await sleep(400);
+        await a.js(() => { document.querySelectorAll('.rl-found span').forEach((s, i) => { s.textContent = s.textContent.replace('127.0.0.1', `192.168.1.${40 + i}`); }); document.activeElement.blur(); });
+        await dialog(a, 'real-lasers');
+        await a.js(() => {
+          T.laserDialog.close();
+          const { usb } = T.realLights;
+          Object.assign(usb, { look() {}, _send() {}, link: { id: 'x', name: 'USB adapter (FTDI)' }, list: [{ id: 'x', name: 'USB adapter (FTDI)' }], now: { state: 'on', kind: 'pro' } });
+          T.lightsDialog.open();
+          document.activeElement.blur();
+        });
+        await sleep(300);
+        await dialog(a, 'real-lights');
+        await a.js(() => {
+          T.lightsDialog.close();
+          const d = T.channelsDialog, head = T.fixtures.find((f) => f.typeKey === 'moving-head');
+          d.open(head);
+          d.now = { name: 'Spot 110, 14 channels', list: [['Pan'], ['Pan fine'], ['Tilt'], ['Tilt fine'], ['fixed', 0], ['Dimmer'], ['fixed', 255], ['Red'], ['Green'], ['Blue'], ['White'], ['Zoom'], ['fixed', 0], ['fixed', 0]], pan: 540, tilt: 210, panBack: false, tiltBack: true };
+          d.render();
+          document.activeElement.blur();
+        });
+        await sleep(200);
+        await dialog(a, 'channels');
+      });
+    } finally { for (const m of made) await m.close?.(); }
   },
   async light() {
     await withApp({ ...OPTS, prefs: { theme: 'light' } }, async (a) => {

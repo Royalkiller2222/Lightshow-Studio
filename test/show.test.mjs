@@ -11,6 +11,8 @@ import { valueAt, setKey, clearKeys, loadAnim } from '../src/laser/envelopes.js'
 import { addImported, importedPatterns, setImported } from '../src/laser/patterns.js';
 import { DEMO_SHOW } from '../src/demo/show.js';
 import { laserSpots } from '../src/core/rigs.js';
+import { normalizeChannels, stockList, channelJobs } from '../src/fixtures/FixtureProfile.js';
+import { Patch } from '../src/patch/Patch.js';
 import { Atmosphere } from '../src/viz/Atmosphere.js';
 import { Transport } from '../src/timeline/Transport.js';
 
@@ -42,6 +44,21 @@ test('a file with nonsense in it opens; one that is no show is refused', () => {
   assert.throws(() => applyProject(s.ctx, { hello: 1 }), /not a Lightshow Studio show/);
 });
 
+test('a trail and several colours at once are saved, opened and undone like everything else', () => {
+  const ref = { palette: 'ice', mode: 'mix', index: 1, of: [1, 3], every: 4, fade: true }, s = makeShow();
+  Object.assign(s.engine.cues[0].params, { trail: 0.35 }); s.engine.cues[0].colorRef = { ...ref }; s.history.record();
+  const again = makeShow(JSON.parse(JSON.stringify(s.serialize()))).engine.cues[0];
+  assert.equal(again.params.trail, 0.35);
+  assert.deepEqual(again.colorRef, ref);
+  s.history.undo();
+  assert.ok(s.engine.cues[0].params.trail === 0 && !s.engine.cues[0].colorRef, 'and back');
+  const old = structuredClone(SHOW); delete old.cues[0].params.trail; // (a file from before there were any)
+  assert.equal(makeShow(old).engine.cues[0].params.trail, 0);
+  // the palette goes: the clip keeps the first colour it showed
+  s.engine.cues[0].colorRef = { ...ref }; const blue = s.engine.paletteById('ice').colors[1].slice(); s.engine.removePalette('ice');
+  assert.deepEqual(s.engine.cues[0].params.color, blue);
+});
+
 test('a show file from anybody: whatever one of its values is, only numbers, choices and names get in', () => {
   const BAD = '"><img src=x onerror=alert(1)>';
   const full = {
@@ -49,7 +66,7 @@ test('a show file from anybody: whatever one of its values is, only numbers, cho
     palettes: [{ id: 'p1', name: 'Mine', colors: [[1, 0, 0], [0, 0, 1]] }],
     cues: [
       { ...SHOW.cues[0], params: { size: 1, rotX: 0, rotY: 0, rotZ: 0, posX: 0, posY: 0, color: [1, 0, 0], brightness: 1, points: 1, scan: 1, flow: 1 }, colorRef: { palette: 'p1', mode: 'cycle', index: 0, every: 1, fade: true }, text: 'HI', fps: 30, fadeOut: 1 },
-      SHOW.cues[1],
+      { ...SHOW.cues[1], params: { ...SHOW.cues[1].params, trail: 0.5 }, colorRef: { palette: 'p1', mode: 'mix', index: 0, of: [0, 1], every: 2, fade: true } },
       { ...SHOW.cues[2], groupId: 'movers', layers: [
         { effectKey: 'i-wave', params: { shape: 'sine', sync: true, division: 1, rate: 1, size: 1, base: 0, spread: 0, fan: 'tail', dir: 1, duty: 0.5, phase: 0 } },
         { effectKey: 'c-two', params: { color: [1, 0, 0], color2: [0, 0, 1] } }, { effectKey: 'p-static', params: { pan: 0.5, tilt: 0.5 } }] },
@@ -266,7 +283,7 @@ test('the Speed fader back at 100 %: with the next beat everything is on the mus
   assert.ok(Math.abs(e._warp + 1.6) < 0.02);
   e.masters.speed = 1; run(0.6); // (a beat is half a second)
   assert.equal(e._warp, 0);
-  assert.ok(Math.abs(e._now.moveBeat - t * 2) < 1e-6);
+  assert.ok(Math.abs(e._scene.beat - t * 2) < 1e-6);
 });
 
 test('the clock: a loop holds whoever is in it, a jump past it goes on, the show starts over', () => {
@@ -297,4 +314,61 @@ test('new fixtures: a free spot in the room, a name of their own, the next free 
   assert.ok(pos.every((f) => Math.abs(f.pos[0]) <= 4.5 && f.pos[1] < 4 && Math.abs(f.pos[2]) <= 4.5));
   assert.ok(!s.patch.collisions().some(Boolean));
   assert.ok(new Set(pos.map((f) => f.universe)).size > 1);
+});
+
+// ---- a real light has channels in an order of its own
+test('the channels of a real light: what the looks say arrives on them, and the light in the room listens to the same ones', () => {
+  const s = makeShow(), [one, two] = s.rig.fixtures.filter((f) => f.typeKey === 'moving-head'), wire = (fx, n) => s.hub.getChannel(fx.universe, fx.startAddress + n - 1);
+  const look = (t) => { s.engine.update(t, 120, null); for (const f of [one, two]) for (let i = 0; i < 400; i++) f.update(0.1); };
+  look(1);
+  const before = [one.pan, one.tilt, one.attr01('Dimmer'), one.attr01('Blue')];
+  // pan, tilt, their fine halves, speed 0, shutter open, white, blue, green, red: no dimmer, pan the other way round
+  const own = normalizeChannels({ name: 'Spot', list: [['Pan'], ['Tilt'], ['Pan fine'], ['Tilt fine'], ['fixed', 0], ['fixed', 255], ['White'], ['Blue'], ['Green'], ['Red']], pan: 540, tilt: 270, panBack: true }, one.stock);
+  one.useChannels(own); s.patch.refresh(one);
+  assert.equal(s.patch.entries.find((e) => e.fixture === one).channelCount, 10);
+  assert.ok(s.patch.collisions().some(Boolean), 'longer than before: it reaches into the next one');
+  s.patch.line([one]);
+  assert.ok(!s.patch.collisions().some(Boolean) && one.startAddress > two.startAddress);
+  look(1);
+  assert.ok(Math.abs(one.pan - before[0]) < 0.1 && Math.abs(one.tilt - before[1]) < 0.1, 'it looks where it looked');
+  assert.deepEqual([wire(one, 5), wire(one, 6)], [0, 255], 'what always stays the same');
+  const pan = (wire(one, 1) << 8) | wire(one, 3), was = (wire(two, 1) << 8) | wire(two, 2);
+  assert.ok(Math.abs(pan + was - 65535) <= 2, 'the real one turns the other way: it is sent the opposite');
+  assert.ok(wire(one, 8) > 200 && wire(one, 9) === 0 && wire(one, 10) === 0 && wire(one, 7) === 0, 'blue on the channel for blue');
+  assert.equal(one.attr01('Dimmer'), 1, 'without a dimmer its colours do that');
+  s.engine.masters.dimmer = 0.5; look(1.2);
+  assert.ok(Math.abs(wire(one, 8) - 127.5) < 2);
+  s.engine.masters.blackout = true; look(1.3);
+  assert.deepEqual([7, 8, 9, 10].map((n) => wire(one, n)), [0, 0, 0, 0]);
+  // it goes into the file, comes back, and can be undone
+  s.history.record();
+  const file = s.serialize();
+  assert.deepEqual(file.fixtures[0].channels, own);
+  const again = makeShow(JSON.parse(JSON.stringify(file)));
+  assert.deepEqual(again.rig.fixtures[0].own, own);
+  assert.equal(again.rig.fixtures[0].channelCount, 10);
+  s.history.undo();
+  assert.equal(s.rig.fixtures[0].own, null);
+  // nonsense from a file
+  for (const bad of [null, {}, { list: [] }, { list: [['fixed', 3]] }, { list: 'Pan' }]) assert.equal(normalizeChannels(bad, one.stock), null);
+  assert.deepEqual(normalizeChannels({ list: [['Pan'], ['nope'], 7, ['fixed', 999]], pan: 1e9 }, one.stock), { name: 'Your light', list: [['Pan'], ['fixed', 0], ['fixed', 0], ['fixed', 255]], pan: 900, tilt: 270, panBack: false, tiltBack: false });
+  assert.deepEqual(stockList(one.stock).map((c) => c[0]), ['Pan', 'Pan fine', 'Tilt', 'Tilt fine', 'Dimmer', 'Red', 'Green', 'Blue', 'Zoom']);
+  assert.ok(channelJobs(one.stock).some((j) => j.key === 'White'));
+  // three heads in one light, each with a red of its own; and a fine half without its first half
+  const three = s.rig.fixtures[1]; // (undo made new ones)
+  three.useChannels(normalizeChannels({ list: [['Blue'], ['Blue'], ['Blue'], ['Pan fine'], ['Dimmer']] }, three.stock)); s.patch.refresh(three);
+  s.engine.masters.blackout = false; s.engine.masters.dimmer = 1;
+  s.hub.setChannel(three.universe, three.startAddress + 3, 77);
+  s.engine.update(1, 120, null);
+  assert.deepEqual([1, 2, 3, 4].map((n) => wire(three, n)), [255, 255, 255, 0]);
+  // many longer lights: in a row, around the others, into the next universe when one is full
+  const p = new Patch(), fx = (universe, startAddress, n) => ({ universe, startAddress, profile: { channelCount: n, name: '' } });
+  const long = [fx(1, 1, 16), fx(1, 10, 16), fx(1, 19, 16)], other = fx(1, 37, 12), full = fx(1, 65, 440);
+  for (const f of [...long, other, full]) p.addFixture(f, '');
+  p.line(long);
+  assert.deepEqual(long.map((f) => [f.universe, f.startAddress]), [[1, 1], [1, 17], [1, 49]]);
+  const more = [fx(1, 505, 16), fx(1, 506, 16)]; for (const f of more) p.addFixture(f, '');
+  p.line(more);
+  assert.deepEqual(more.map((f) => [f.universe, f.startAddress]), [[2, 1], [2, 17]]);
+  assert.ok(!p.collisions().some(Boolean));
 });

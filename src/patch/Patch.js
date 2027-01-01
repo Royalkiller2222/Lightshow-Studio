@@ -54,6 +54,32 @@ export class Patch {
     this._emit();
   }
 
+  /** A fixture has got other channels: its entry with them (and it still has to fit into the universe). */
+  refresh(fixture) {
+    const i = this.entries.findIndex((e) => e.fixture === fixture), e = this.entries[i];
+    if (!e) return;
+    e.channelCount = fixture.profile?.channelCount ?? 1;
+    e.profileName = fixture.profile?.name ?? 'Unknown';
+    this.repatch(i, { startAddress: e.startAddress });
+  }
+
+  /** Give these lights addresses in a row, in the room the others leave. */
+  line(fixtures) {
+    const mine = this.entries.filter((e) => fixtures.includes(e.fixture)), rest = this.entries.filter((e) => !mine.includes(e) && e.channelCount);
+    let universe = Math.min(...mine.map((e) => e.universe)), from = Math.min(...mine.filter((e) => e.universe === universe).map((e) => e.startAddress));
+    for (const e of mine) {
+      for (let hit = true; hit;) {
+        if (from + e.channelCount - 1 > 512) { universe++; from = 1; }
+        hit = rest.find((o) => o.universe === universe && o.startAddress < from + e.channelCount && from < o.startAddress + o.channelCount);
+        if (hit) from = hit.startAddress + hit.channelCount;
+      }
+      e.universe = universe; e.startAddress = from;
+      if (e.fixture) { e.fixture.universe = universe; e.fixture.startAddress = from; e.fixture.aimed = false; }
+      from += e.channelCount;
+    }
+    this._emit();
+  }
+
   /** Rename an entry (the fixture's display name). */
   rename(index, label) {
     const e = this.entries[index];

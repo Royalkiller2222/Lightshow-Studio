@@ -21,17 +21,20 @@ export function hsv2rgb(h) {
 // ---- profile-aware DMX writers (used by the engine's flush) ----
 export function writeAttr(fix, name, v01) {
   if (!fix.profile) return;
-  const off = fix.profile.offsetOf(name);
-  if (off < 0) return;
-  const ch = fix.profile.channels.find((c) => c.name === name);
-  const addr = fix.startAddress + off;
-  if (ch && ch.bits === 16) fix.hub.setChannel16(fix.universe, addr, Math.round(clamp01(v01) * 65535));
-  else fix.hub.setChannel(fix.universe, addr, Math.round(clamp01(v01) * 255));
+  const ch = fix.profile.get(name);
+  if (!ch) return;
+  const v = ch.back ? 1 - clamp01(v01) : clamp01(v01), at = fix.startAddress;
+  if (ch.bits === 16) {
+    const n = Math.round(v * 65535);
+    fix.hub.setChannel(fix.universe, at + ch.offset, n >> 8);
+    fix.hub.setChannel(fix.universe, at + ch.fine, n & 255);
+  } else fix.hub.setChannel(fix.universe, at + ch.offset, Math.round(v * 255));
+  for (const o of ch.also) fix.hub.setChannel(fix.universe, at + o, Math.round(v * 255));
 }
 
 export function writeRGB(fix, r, g, b) {
   writeAttr(fix, 'Red', r); writeAttr(fix, 'Green', g); writeAttr(fix, 'Blue', b);
-  for (let i = 1; fix.profile && fix.profile.offsetOf(`R${i}`) >= 0; i++) {
+  for (let i = 1; fix.stock?.has(`R${i}`); i++) {
     writeAttr(fix, `R${i}`, r); writeAttr(fix, `G${i}`, g); writeAttr(fix, `B${i}`, b);
   }
 }

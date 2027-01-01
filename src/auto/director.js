@@ -39,7 +39,7 @@
 import { burstShow } from './burst.js';
 import { LiveRays } from './liverays.js';
 import { allPatterns } from '../laser/patterns.js';
-import { paletteColor } from '../laser/palettes.js';
+import { paletteColor, paletteMix } from '../laser/palettes.js';
 
 /**
  * What each built-in pattern is good for.
@@ -261,6 +261,7 @@ function wear(look, scene, { energy = 0.5, beat = { pulse: 0 }, speed = 0, amoun
   }[scene];
   const over = Math.max(0, look.light - S.light); // more light than the moment asks for: turn it down
   const params = { size: r3(clamp(S.size * big, 0.4, 1.25)), brightness: r3(clamp(S.bright * bright * 0.5 ** over, 0.12, 1)), flow: clamp(Math.round((S.flow * 2 ** speed) * 4) / 4, 0.25, 3) };
+  if (['ray', 'fan', 'ring'].includes(look.fam)) params.trail = scene === 'quiet' ? 0.6 : 0.45; // (single beams leave their way behind them; sheets fill the room as it is)
   const moves = {};
   const hit = clamp(S.hit * amount, 0, 1);
   if (hit && beat.follow) moves.follow = { amount: r3(clamp(hit + 0.1, 0, 0.85)), to: 'bass' };
@@ -318,7 +319,11 @@ class Wardrobe {
     return c;
   }
 }
-const colour = (set, which = 'a') => ({ palette: set.pal.id, mode: 'pick', index: set[which], every: 1, fade: false });
+/** Two of them at the same time, the one asked for first: from beam to beam, or along the lines. */
+const colour = (set, which = 'a') => {
+  const with_ = { a: set.b, b: set.c !== set.b ? set.c : set.a, c: set.a }[which];
+  return with_ === set[which] ? { palette: set.pal.id, mode: 'pick', index: set[which], every: 1, fade: false } : { palette: set.pal.id, mode: 'mix', index: set[which], of: [set[which], with_], every: 0, fade: false };
+};
 
 // ------------------------------------------------------------ the show
 
@@ -624,7 +629,7 @@ const LIVE_SIDE_OFF = 0.08;   // …and ends it
 const MOOD_BY_TIER = ['dreamy', 'dark', 'euphoric'];
 const LOST = 1.5;             // seconds of silence before it plays on the beat alone
 /** The values of a clip that says nothing about them. */
-const PLAIN = { size: 1, rotX: 0, rotY: 0, rotZ: 0, posX: 0, posY: 0, color: [1, 1, 1], brightness: 1, points: 1, scan: 1, flow: 1 };
+const PLAIN = { size: 1, rotX: 0, rotY: 0, rotZ: 0, posX: 0, posY: 0, color: [1, 1, 1], brightness: 1, trail: 0, points: 1, scan: 1, flow: 1 };
 
 const DB = 1 / 80;            // one decibel, as AudioEngine.bands() counts
 
@@ -666,6 +671,9 @@ class Ear {
  * Everything else here is for music it has never heard.
  */
 export class LiveDirector {
+  /** Beats a second it hears (0: it doesn't know yet). */
+  get pace() { return this._pace || 0; }
+
   /** palettes: the show's, for the first look (later ones come with update). */
   constructor(settings = AUTO_DEFAULTS, seed = Date.now() & 0xffff, palettes = []) {
     this.settings = normalizeAutoSettings(settings);
@@ -716,8 +724,8 @@ export class LiveDirector {
     const all = [...palettes, ...show.palettes];
     // a generated clip only says what is special about it: complete it, so it can be drawn as it is
     const whole = (c, i) => {
-      const from = paletteColor(all, c.colorRef) || PLAIN.color, anim = c.colorRef?.mode === 'blend' ? { ...c.anim, color: { ease: 'out', keys: [{ t: 0, v: from }, { t: 1, v: paletteColor(all, c.colorRef, 0, 1) || from }] } } : c.anim;
-      return { ...c, id: `auto-s${i}`, kind: 'laser', params: { ...PLAIN, ...c.params, color: from }, colorRef: null, ...(anim ? { anim } : {}) };
+      const mix = paletteMix(all, c.colorRef), from = paletteColor(all, c.colorRef) || PLAIN.color, anim = c.colorRef?.mode === 'blend' ? { ...c.anim, color: { ease: 'out', keys: [{ t: 0, v: from }, { t: 1, v: paletteColor(all, c.colorRef, 0, 1) || from }] } } : c.anim;
+      return { ...c, id: `auto-s${i}`, kind: 'laser', params: { ...PLAIN, ...c.params, color: from }, colorRef: null, ...(mix ? { mix } : {}), ...(anim ? { anim } : {}) };
     };
     this.show = { sections: show.sections, lanes: show.lanes, tracks, cues: show.cues.map(whole) };
   }
@@ -751,7 +759,7 @@ export class LiveDirector {
     this._worn = [wear(main, ['quiet', 'verse', 'drop'][this.tier], how), wear(side, 'side', how), wear(side, 'side', { ...how, dir: -dir })];
     const set = new Wardrobe({ palettes: this._pals, settings: this.settings, rand: this.rand }).colours(0, mood, [this._set]);
     this._set = set; // (the same rules as a written show: a rich colour for the picture, a second one for the sides)
-    [main, side, side].forEach((l, i) => { Object.assign(this._cues[i], { pattern: l.key, moves: this._worn[i].moves }); this._cues[i].params.color = l.guest ? [1, 1, 1] : set.pal.colors[i ? set.c : set.a].slice(); });
+    [main, side, side].forEach((l, i) => { Object.assign(this._cues[i], { pattern: l.key, moves: this._worn[i].moves }); const [x, y] = i ? [set.c, set.a] : [set.a, set.b]; this._cues[i].params.color = l.guest ? [1, 1, 1] : set.pal.colors[x].slice(); this._cues[i].mix = l.guest || x === y ? null : { colors: [set.pal.colors[x], set.pal.colors[y]] }; });
     this._look = this.changes % 4; // how the sides take part
     this.changes++;
     this._bars = 0;
@@ -852,6 +860,7 @@ export class LiveDirector {
       c.params.size = clamp(w.size * (1 + 0.3 * deep * (hit - 0.3)), 0.3, 1.6);
       c.params.brightness = clamp(w.brightness * (1 - dip + dip * hit) * (0.75 + 0.25 * (lost ? 1 : Math.max(high, this._fast))), 0.05, 1);
       c.params.flow = w.flow;
+      c.params.trail = w.trail ?? 0;
       c.params.posY = this.glide * SWEEP_DEPTH[s.intensity];
       c.params.posX = this._leanX;
     });

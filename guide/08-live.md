@@ -33,7 +33,8 @@ Above the pads is **Auto**, which plays the lasers by itself. See
 beat puts everything on the music again.
 
 The masters are for the moment: they aren't saved with the show, and Ctrl+Z
-doesn't touch them.
+doesn't touch them. [Real lasers](real-lasers.md) and [lights](real-lights.md) follow
+them too.
 
 ## The bar (bottom)
 
@@ -47,3 +48,4 @@ the whole song: click it to jump anywhere.
 - The show runs on when the window is minimised, and so does the DMX for real
   lights.
 - **B** works everywhere, not only in Live.
+- With real lasers, **Esc** is the quickest way to switch them off.

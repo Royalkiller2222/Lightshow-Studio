@@ -10,6 +10,7 @@ command's shortcut.
 | Space | Play / pause |
 | F | The show over the whole screen (F or Esc goes back) |
 | B | Blackout on / off |
+| Esc | Real lasers off, at any time |
 | Ctrl+K | Search every command |
 | Ctrl+Z | Undo |
 | Ctrl+Y or Ctrl+Shift+Z | Redo |

@@ -5,7 +5,8 @@
 import { patternByKey, drawPatternThumb, cleanText, DEFAULT_TEXT } from '../laser/patterns.js';
 import { isAnimated } from '../laser/envelopes.js';
 import { MOVES } from '../laser/moves.js';
-import { rgbToHex } from '../ui/dom.js';
+import { paletteMix } from '../laser/palettes.js';
+import { rgbToHex, hexToRgb } from '../ui/dom.js';
 
 const W = 88, H = 56, MAX = 300;
 const cache = new Map();
@@ -13,6 +14,7 @@ const cache = new Map();
 /** The colours a laser cue goes through, as #rrggbb (one, or several). */
 export function cueColors(cue, palettes) {
   const ref = cue.colorRef, pal = ref && palettes.find((p) => p.id === ref.palette);
+  if (pal && ref.mode === 'mix') return [...new Set(paletteMix(palettes, ref).colors.map(rgbToHex))];
   if (pal) return ref.mode === 'cycle' ? pal.colors.map(rgbToHex) : (ref.mode === 'blend' ? [ref.index, ref.to ?? 0] : [ref.index]).map((i) => rgbToHex(pal.colors[i % pal.colors.length]));
   if (isAnimated(cue, 'color')) return [...new Set(cue.anim.color.keys.map((k) => rgbToHex(k.v)))];
   return [rgbToHex(cue.params.color)];
@@ -24,17 +26,16 @@ export function clipBackground(colors, strength = 34) {
   return colors.length === 1 ? mix(colors[0]) : `linear-gradient(90deg, ${colors.map(mix).join(', ')})`;
 }
 
-/** Draw the cue's pattern into a small canvas. */
-export function drawClipThumb(canvas, cue, hex) {
-  const pat = patternByKey(cue.pattern);
-  const key = `${cue.pattern}|${hex}|${pat?.text ? cue.text ?? '' : ''}`;
+/** Draw the cue's pattern into a small canvas. hexes: its colours (cueColors); several at once only in a mix. */
+export function drawClipThumb(canvas, cue, hexes) {
+  const pat = patternByKey(cue.pattern), mix = cue.colorRef?.mode === 'mix' ? hexes : hexes.slice(0, 1);
+  const key = `${cue.pattern}|${mix}|${pat?.text ? cue.text ?? '' : ''}`;
   let art = cache.get(key);
   if (!art) {
     if (cache.size >= MAX) cache.clear();
     art = document.createElement('canvas');
     art.width = W; art.height = H;
-    const n = parseInt(hex.slice(1), 16);
-    drawPatternThumb(art, pat, { color: [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255], text: cue.text });
+    drawPatternThumb(art, pat, { colors: mix.map(hexToRgb), text: cue.text });
     cache.set(key, art);
   }
   canvas.width = W; canvas.height = H;

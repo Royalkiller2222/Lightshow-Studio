@@ -1,7 +1,8 @@
 // Secure bridge between the renderer and the main process: DMX I/O
 // (window.dmxBridge), the app itself — version, updates (window.appBridge) —,
 // show files and songs on disk (window.showBridge, see show-files.js) and the file
-// a show is recorded into (window.videoBridge, see video-file.js).
+// a show is recorded into (window.videoBridge, see video-file.js) and real lasers on the
+// network (window.laserBridge, see laser-io.js).
 'use strict';
 
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
@@ -16,6 +17,20 @@ contextBridge.exposeInMainWorld('dmxBridge', {
   /** Subscribe to incoming Art-Net (External console mode). */
   onArtNetIn: (callback) =>
     ipcRenderer.on('dmx:artnet-in', (_event, msg) => callback(msg)),
+});
+
+contextBridge.exposeInMainWorld('laserBridge', {
+  /** Look for laser interfaces on the network, or stop looking; ask at one address as well. */
+  look: (on) => ipcRenderer.send('laser:look', on),
+  ask: (address) => ipcRenderer.send('laser:ask', address),
+  /** Which of them are used, and how: [{ id, kind, address, set }]. */
+  use: (links) => ipcRenderer.send('laser:use', links),
+  /** Lasers on / off. */
+  arm: (on) => ipcRenderer.send('laser:arm', on),
+  /** What they draw now: [{ id, pts: Int16Array }]. */
+  pictures: (list) => ipcRenderer.send('laser:pictures', list),
+  /** { list: interfaces found, states: how those in use are, armed }. */
+  onState: (callback) => ipcRenderer.on('laser:state', (_event, s) => callback(s)),
 });
 
 contextBridge.exposeInMainWorld('appBridge', {
@@ -33,6 +48,9 @@ contextBridge.exposeInMainWorld('appBridge', {
 
   /** Run the downloaded installer and quit: { ok } | { dryRun, path } | { error }. */
   installUpdate: () => ipcRenderer.invoke('update:install'),
+
+  /** The window is about to close: what has to happen before (real lights go dark). */
+  onBye: (callback) => ipcRenderer.on('app:bye', async () => { try { await callback(); } finally { ipcRenderer.send('app:gone'); } }),
 
   /** The window's background colour (follows the theme). */
   setBackground: (hex) => ipcRenderer.send('app:background', hex),

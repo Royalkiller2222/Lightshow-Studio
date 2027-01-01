@@ -8,8 +8,11 @@ plain JavaScript (ES modules, no build step, no framework)**. Users install it
 from a **GitHub Release** (`LightshowStudio-Setup-x.y.z.exe`). It opens with a start
 screen over a running demo show (78 s, hand-written, with a song composed in code);
 the main button makes a whole laser show from a song. Moving heads and other lights are
-real DMX flowing through universe buffers and out as Art-Net/sACN at 40 Hz. **Laser
-clips are visual-only today** (rendered by `LaserRig`; no DMX/ILDA output yet).
+real DMX flowing through universe buffers and out as Art-Net/sACN at 40 Hz, or to a USB
+adapter. Laser clips are drawn in the room and by **real lasers** connected to it (v0.19.0:
+Ether Dream, IDN, LaserCube, Helios). **No real device has been tried with any of it yet**:
+it is written from the makers' documents and tested against made-up ones. Say so, and read
+DESIGN_DECISIONS "Real lasers and real lights" before touching it: eyes are at stake.
 
 **Words:** what lies on the timeline is a **clip** in the app and the guide, a *cue* in
 the code and in show files. Never show "cue", "Pregenerate", "envelope" or "Position Y"
@@ -54,7 +57,10 @@ Show engine (timeline cues)            External console
      /         \
     v           v
  3D fixtures   Electron main process ---> Art-Net / sACN out (steady 40 Hz tick)
- (beams, sparks, laser graphics)
+ (beams, sparks) \-> worker ---------> USB-DMX adapter (Web Serial)
+
+laser cue -> LaserFrame (frame.js) -> the room (LaserRig)
+                                \--> scan.js -> laser-io.js / helios.js -> real laser
 ```
 
 - **`src/dmx/UniverseHub.js`** — single source of truth for all DMX channel
@@ -70,8 +76,14 @@ Show engine (timeline cues)            External console
   the safety copy, recent shows, where songs are), **`video-file.js`** writes videos,
   **`updater.js`** checks GitHub releases and downloads/runs the installer (no
   electron-updater; see DESIGN_DECISIONS "Updates"). All bridged via `preload.js`
-  (`dmxBridge`, `appBridge`, `showBridge`, `videoBridge`), none of them required, so the
-  page also runs in a plain browser. Renderer entry / composition root is `src/app.js`.
+  (`dmxBridge`, `laserBridge`, `appBridge`, `showBridge`, `videoBridge`), none of them
+  required, so the page also runs in a plain browser. Renderer entry / composition root is `src/app.js`.
+- **Real devices:** `src/dmx/RealLights.js` decides what goes out (nothing behind the start
+  screen, no real sparks unasked), `UsbOutput` + `usb-dmx-worker` + `usb-dmx.js` are the USB
+  adapters. `src/laser/RealLasers.js` links lasers with interfaces and keeps the safety
+  settings (on this PC, never in a show file); `galvo.js` (what mirrors can do, the line
+  nothing goes below), `scan.js` (the way through a picture), `stream.js` (the endless row of
+  points, the last check), `laser-io.js` (main process: network), `helios.js` (USB).
 - **`src/core/`** — `Rig` (fixtures + patch: spawn/place/remove, auto-patching,
   labels), `rigs.js` (ready-made laser rigs: across the stage, or close together in the
   middle; which lasers are left and right, or draw together),
@@ -115,7 +127,8 @@ Show engine (timeline cues)            External console
   of an Auto show), `Shell` (Build / Program / Live workspaces, resizable panels,
   Simple/Pro), `TopBar`, `ViewportOverlay`, `Stage` (full screen), `Inspector`,
   `FixtureLibrary`, `ContentLibrary`, `PatchSheet`, `CommandPalette` (Ctrl+K, in everyday
-  words), `GuideReader` (F1: the user guide from `guide/*.md`, rendered by `markdown.js`),
+  words), `LaserDialog` / `LightsDialog` / `ChannelsDialog` (real lasers, real lights, the
+  channel list of a real light), `GuideReader` (F1: the user guide from `guide/*.md`, rendered by `markdown.js`),
   `LivePanel`, `AutoPanel` / `AutoShowDialog`, `VideoExport`, `Tour`,
   `SettingsDialog` (gear / Ctrl+,: theme, start-up, interface, sound, updates),
   `theme.js` (Dark / Blackout / Light / Custom token sets; canvases use
@@ -150,7 +163,7 @@ Three tracks, all from the user:
 3. **Easy for beginners** (Dec 2026: "review my code, make improvements to the core
    app … just make everything you want to be better") — **✔ v0.19.0**: a show from a song
    in one click, the style "From the middle" (the user's own wish, from a video: **flow** is
-   the goal), real-looking lasers, moves with the music, a timeline that works like a
+   the goal), real-looking lasers, **real devices "1 to 1"** (the user's words), moves with the music, a timeline that works like a
    music program's, new Auto, safe saving, video export, a new demo, one word for each
    thing, a rewritten guide. The approved design above was refined, not replaced.
 

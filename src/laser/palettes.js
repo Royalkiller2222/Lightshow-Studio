@@ -3,9 +3,10 @@
 // A palette is a short list of colours saved with the show ("Ice", "Fire",
 // "Club RGB" to start, plus any the user makes). A laser cue's colour can
 // *reference* a palette instead of holding its own RGB: either one colour of
-// it ("pick"), the whole palette stepping on the beat ("cycle"), or one colour
-// turning into another while the clip lasts ("blend"). Editing a palette colour
-// changes every cue that uses it — that's the point.
+// it ("pick"), the whole palette stepping on the beat ("cycle"), one colour
+// turning into another while the clip lasts ("blend"), or several of them at the
+// same time, dealt out to the beams or running along the lines ("mix"). Editing a
+// palette colour changes every cue that uses it — that's the point.
 //
 // Projector output is BEYOND's projection-zone idea in small: every laser
 // projector scales, offsets, flips and brightness-limits whatever it is sent,
@@ -65,19 +66,22 @@ export function newPaletteId(palettes) {
 }
 
 /**
- * A cue's colour reference: { palette: id, mode: 'pick'|'cycle'|'blend', index,
- * to (blend: the colour it ends in), every (beats), fade }. Returns null when it
- * doesn't point at a palette.
+ * A cue's colour reference: { palette: id, mode: 'pick'|'cycle'|'blend'|'mix', index,
+ * to (blend: the colour it ends in), of (mix: which colours, in the order they are
+ * dealt out; none: all of them), every (beats; in a mix 0: they stay where they are),
+ * fade }. Returns null when it doesn't point at a palette.
  */
 export function normalizeColorRef(ref, palettes) {
   if (!ref || typeof ref.palette !== 'string') return null;
   if (palettes && !palettes.some((p) => p.id === ref.palette)) return null;
-  const every = CYCLE_RATES.some((r) => r.key === ref.every) ? ref.every : 1;
+  const mix = ref.mode === 'mix', every = CYCLE_RATES.some((r) => r.key === ref.every) ? ref.every : mix ? 0 : 1;
+  const of = mix && Array.isArray(ref.of) ? ref.of.filter((i) => Number.isInteger(i) && i >= 0 && i < MAX_COLORS).slice(0, MAX_COLORS) : [];
   return {
     palette: ref.palette,
-    mode: ['cycle', 'blend'].includes(ref.mode) ? ref.mode : 'pick',
+    mode: ['cycle', 'blend', 'mix'].includes(ref.mode) ? ref.mode : 'pick',
     index: Number.isInteger(ref.index) && ref.index >= 0 ? ref.index : 0,
     ...(ref.mode === 'blend' ? { to: Number.isInteger(ref.to) && ref.to >= 0 ? ref.to : 0 } : {}),
+    ...(of.length ? { of } : {}),
     every,
     fade: !!ref.fade,
   };
@@ -99,6 +103,7 @@ export function paletteColor(palettes, ref, beat = 0, u = 0) {
     const a = pal.colors[mod(ref.index, n)], b = pal.colors[mod(ref.to ?? 0, n)], f = 1 - (1 - Math.min(1, Math.max(0, u))) ** 2.2;
     return a.map((x, i) => x + (b[i] - x) * f);
   }
+  if (ref.mode === 'mix') return lightOf(paletteMix(palettes, ref).colors);
   if (ref.mode !== 'cycle' || n === 1) return pal.colors[mod(ref.index, n)].slice();
   const pos = (Number.isFinite(beat) ? beat : 0) / (ref.every || 1);
   const step = Math.floor(pos);
@@ -110,11 +115,39 @@ export function paletteColor(palettes, ref, beat = 0, u = 0) {
   return a.map((x, i) => x + (b[i] - x) * f);
 }
 
+/**
+ * Several colours at once at song beat `beat`: { colors, shift } — shift: how many places
+ * they have moved on (a part of one: on their way, when they `fade`). laser/frame.js
+ * deals them out. mix: { colors, every (beats, 0: they stay), fade }.
+ */
+export function mixAt({ colors, every = 0, fade = false }, beat = 0) {
+  const pos = every ? (Number.isFinite(beat) ? beat : 0) / every : 0, step = Math.floor(pos), f = pos - step;
+  return { colors, shift: fade ? step + f * f * (3 - 2 * f) : step };
+}
+
+/** The mix a colour reference stands for: { colors, every, fade }. Null when it is none, or the palette is gone. */
+export function paletteMix(palettes, ref) {
+  const pal = ref?.mode === 'mix' && palettes.find((p) => p.id === ref.palette);
+  if (!pal || !pal.colors.length) return null;
+  return { colors: (ref.of?.length ? ref.of : pal.colors.map((_, i) => i)).map((i) => pal.colors[mod(i, pal.colors.length)]), every: ref.every, fade: ref.fade };
+}
+
+/**
+ * One colour for several at once, where there can only be one (the glow round a laser): the
+ * first, leaning towards the others. (All their light together would be grey fog, or a
+ * colour that isn't in it: orange and cyan add up to green.)
+ */
+export function lightOf(colors) {
+  if (colors.length === 1) return colors[0].slice();
+  const sum = [0, 1, 2].map((i) => 0.75 * colors[0][i] + (0.25 * colors.reduce((a, c) => a + c[i], 0)) / colors.length), top = Math.max(...sum, 1e-6), bright = Math.max(...colors.map((c) => Math.max(...c)));
+  return sum.map((v) => (v / top) * bright);
+}
+
 // ------------------------------------------------------- projector output
 
 /** Default output settings for a laser projector (no change to the cue). */
 export function defaultOutput() {
-  return { size: 1, posX: 0, posY: 0, flipX: false, flipY: false, limit: 1 };
+  return { size: 1, tall: 1, posX: 0, posY: 0, flipX: false, flipY: false, limit: 1 };
 }
 
 /** Clean saved output settings (missing / bad values fall back to defaults). */
@@ -124,6 +157,7 @@ export function normalizeOutput(o) {
   const num = (v, lo, hi, def) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def);
   return {
     size: num(o.size, 0, 2, d.size),
+    tall: num(o.tall, 0.1, 1, d.tall), // (how high it is for its width: flat pictures for light just over people's heads)
     posX: num(o.posX, -1, 1, d.posX),
     posY: num(o.posY, -1, 1, d.posY),
     flipX: !!o.flipX,

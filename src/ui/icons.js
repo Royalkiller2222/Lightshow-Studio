@@ -27,6 +27,7 @@ const P = {
   volume: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
   'view-audience': '<circle cx="12" cy="8" r="3.2"/><path d="M5.5 20c.5-4 3-6 6.5-6s6 2 6.5 6"/>',
   'view-overview': '<path d="m12 3.5 8 4.3v8.4l-8 4.3-8-4.3V7.8z"/><path d="m4 7.8 8 4.3 8-4.3M12 12.1v8.4"/>',
+  'view-wall': '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M8 16c.6-6 2-8 4-8s3.4 2 4 8"/>',
   'view-top': '<rect x="4.5" y="4.5" width="15" height="15" rx="1.5"/><path d="M12 4.5v15M4.5 12h15"/>',
   haze: '<path d="M7 17.5h10a4 4 0 0 0 .4-8A5.8 5.8 0 0 0 6.2 10.7 3.5 3.5 0 0 0 7 17.5z"/>',
   sun: '<circle cx="12" cy="12" r="3.8"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',

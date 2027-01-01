@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { Sharpness } from '../src/viz/Sharpness.js';
 import { Truss, trussLines } from '../src/viz/Truss.js';
+import { Views } from '../src/viz/Views.js';
+import { SPAN, THROW } from '../src/laser/frame.js';
 
 /** Draw for `secs`; a frame takes cpu + gpu × the pixels drawn, at least one refresh. */
 const run = (s, secs, { cpu = 4, gpu = 10, refresh = 1000 / 60 }) => { let t = 0; while (t < secs * 1000) { const ms = Math.max(refresh, cpu + gpu * s.scale ** 2); t += ms; s.frame(ms); } return s.scale; };
@@ -73,4 +75,28 @@ test('the truss is rebuilt when something moves, and only then', () => {
   camera.lookAt(0, -1, 0); // from straight above it would hide the lights under it
   frame();
   assert.equal(t.mesh.visible, false);
+});
+
+test('the wall in front of the lasers: only for lasers that stand together, all of a figure fits on it, and it goes again', () => {
+  const room = { size: { width: 14, depth: 18, height: 6 } }, scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(), controls = { target: new THREE.Vector3(), update() {}, addEventListener() {} };
+  let middle = null, above = false;
+  const views = new Views(camera, controls, room, () => middle && { at: middle, above }, scene), walls = () => scene.children.length;
+  assert.ok(!views.has('wall') && views.has('top'));
+  views.go('wall', { now: true });
+  assert.ok(views.current === 'audience' && !walls(), 'no lasers in the middle: there is no such view');
+  middle = [0, 1.82, -7.5];
+  views.go('wall', { now: true });
+  assert.ok(views.has('wall') && walls() === 1 && views.wall < 9);
+  const up = (0.9 * SPAN * (views.wall - middle[2])) / THROW;
+  assert.ok(middle[1] - up > 0 && middle[1] + up < 6 && up > 1.4, `${up.toFixed(2)} m up and down`);
+  assert.ok(camera.position.z < views.wall && camera.position.z > middle[2], 'between the lasers and the wall');
+  middle = [0, 1.2, -3]; views.refresh();
+  assert.ok(walls() === 1 && views.wall > -3, 'the lasers were moved: so is the wall');
+  // above people: from their lower edge, which is level, up to the ceiling
+  middle = [0, 3.2, -7.5]; above = true; views.refresh();
+  const top = 3.2 + (2 * 0.5 * SPAN * (views.wall - middle[2])) / THROW;
+  assert.ok(top > 5 && top < 6.2, `up to ${top.toFixed(2)} m`);
+  views.go('audience', { now: true });
+  assert.ok(!walls() && views.wall === null);
+  assert.ok(camera.position.y < 2 && controls.target.y > 3.2, 'standing on the floor, looking up at them');
 });

@@ -15,9 +15,10 @@ start screen does the same, and brings its own lasers.) A bar appears over the
 
 ![The bar for trying out versions](img/maker-bar.png)
 
-- **Lasers**: **Middle** or **Stage**, two different kinds of show (see below).
-  With Stage you also choose how many. Auto only moves lasers the app put there
-  itself; it leaves your own where they are.
+- **Lasers**: **Middle** or **Stage**, two different kinds of show (see below),
+  how many there are, and whether they shine **into the audience** or **above
+  people**. Auto only moves lasers the app put there itself; it leaves your own
+  where they are.
 - **Mood**: From the music, Euphoric, Dark, Dreamy or Aggressive. It sets the
   colours and the pace.
 - **Energy**: Calm, Balanced or Wild.
@@ -32,8 +33,9 @@ are, and **Ctrl+Z** brings the last version back.
 
 ![A show from the middle](img/middle.webp)
 
-Six lasers stand close together, straight ahead of you. All you see are beams,
-from one point to the edge of the picture, so all of the show is movement:
+The lasers stand close together, straight ahead of you (six of them, unless you
+choose another number). All you see are beams, from one point to the edge of the
+picture, so all of the show is movement:
 
 - Auto finds the sounds that come back in every bar and gives each one a
   gesture. On the snare every laser lights up at once; the sounds in between are
@@ -44,11 +46,14 @@ from one point to the edge of the picture, so all of the show is movement:
   everything at once.
 - When a sound rises, two arms of light rise with it until they meet. When a
   sound plays on one side only, light is thrown to that side.
+- The figures take turns: arches, runners, loops, rings, columns, a frame with an
+  eye in it. Many leave a trail, and nearly all of them mix two or three colours.
+  See them drawn on a wall with the **Wall** view.
 - When a part of the song comes back, its gestures come back too, mirrored and
   with the colours swapped.
 
 The clips lie on four tracks, **Auto 1** to **Auto 4**, each for some of the
-lasers. It works with your own lasers as well, best with six that stand close
+lasers. It works with your own lasers as well, best with some that stand close
 together and look at the audience.
 
 ### Stage: sheets, tunnels and shapes
@@ -70,6 +75,18 @@ One to six lasers stand across the stage.
 - When the sound sweeps up or down, the pictures glide along.
 - When a sound plays on one side only, the lasers on that side answer. With one
   laser, the picture leans towards it.
+
+### Into the audience, or above people?
+
+- **Into the audience** looks strongest: the beams pass all around you. On the
+  screen that is always fine. In a real room it is work for a specialist, with
+  lasers made for it.
+- **Above people** hangs the lasers 3 metres up or higher and lets them look up a
+  little, so that no light goes lower than they are. The pictures are flatter and
+  wider, and you see them over your head.
+
+If you plan to use [real lasers](real-lasers.md), choose **Above people** and the
+number you have.
 
 ## Every setting, and the song map
 

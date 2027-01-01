@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { fixtureType } from '../fixtures/registry.js';
 import { normalizeOutput } from '../laser/palettes.js';
+import { normalizeChannels } from '../fixtures/FixtureProfile.js';
 
 export class Rig {
   constructor({ hub, scene, patch, room }) {
@@ -44,6 +45,24 @@ export class Rig {
       }
     }
     return new THREE.Vector3(pair ? 1.5 : 0, y, first); // a full house
+  }
+
+  /**
+   * Hang a laser the way its real one hangs: { height (of the lens), up (which way up is, as
+   * it sees it) }. Where it stands and which way it faces stay as they are.
+   */
+  hangLike(fx, { height, up }) {
+    const g = fx.laser.group, v = new THREE.Vector3(0, 0, 1);
+    fx.root.updateWorldMatrix(true, true);
+    v.applyQuaternion(g.getWorldQuaternion(new THREE.Quaternion()));
+    const turn = new THREE.Euler(Math.asin(Math.min(1, Math.max(-1, -up[2]))), Math.atan2(v.x, v.z), Math.atan2(up[0], up[1]), 'YXZ');
+    const q = new THREE.Quaternion().setFromEuler(turn).multiply(g.quaternion.clone().invert()), e = new THREE.Euler().setFromQuaternion(q);
+    fx.setRotation([e.x, e.y, e.z]);
+    fx.root.updateWorldMatrix(true, true);
+    const p = fx.getPosition(new THREE.Vector3());
+    p.y = Math.min(this.room.size.height - 0.1, Math.max(0.1, p.y + height - g.getWorldPosition(v).y));
+    fx.setPosition(p);
+    fx.root.updateWorldMatrix(true, true);
   }
 
   /** Create a fixture of `typeKey`, patched to the first free addresses. */
@@ -104,6 +123,8 @@ export class Rig {
     const whole = (v, hi) => Number.isInteger(v) && v >= 1 && v <= hi;
     const pos = three(f.pos) ? f.pos.map((v) => Math.min(1000, Math.max(-1000, v))) : [0, 0, 0];
     const fx = type.create(this.hub, this.scene, { universe: whole(f.universe, 63999) ? f.universe : 1, position: new THREE.Vector3(...pos) });
+    const own = normalizeChannels(f.channels, fx.stock);
+    if (own) fx.useChannels(own);
     if (whole(f.startAddress, 512)) fx.startAddress = f.startAddress;
     else if (fx.channelCount > 0) ({ universe: fx.universe, address: fx.startAddress } = this.patch.nextFree(fx.channelCount)); // (a ready-made rig leaves the address to us)
     fx.typeKey = f.type;

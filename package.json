@@ -1,6 +1,6 @@
 {
   "name": "lightshow-studio",
-  "version": "0.19.0-beta.3",
+  "version": "0.19.0",
   "description": "3D lightshow designer and DMX previsualizer",
   "author": "Lightshow Studio",
   "homepage": "https://github.com/Royalkiller2222/lightshow-studio",
@@ -30,6 +30,7 @@
       "main.js",
       "preload.js",
       "dmx-io.js",
+      "laser-io.js",
       "updater.js",
       "show-files.js",
       "video-file.js",

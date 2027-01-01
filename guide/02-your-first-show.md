@@ -18,10 +18,10 @@ a laser show for it and plays it.
 
 The bar over the 3D view changes the whole show while you watch:
 
-- **Lasers**: **Middle** has six of them close together, right in front of you.
-  The show is all movement, note by note. **Stage** spreads them across the
-  stage, for sheets of light, tunnels and shapes. There you also choose how
-  many.
+- **Lasers**: **Middle** puts them close together, right in front of you. The
+  show is all movement, note by note. **Stage** spreads them across the stage,
+  for sheets of light, tunnels and shapes. Next to it you choose **how many**
+  there are, and whether they shine **into the audience** or **above people**.
 - **Mood**: Euphoric, Dark, Dreamy or Aggressive, or let the music decide.
 - **Energy**: Calm, Balanced or Wild.
 - **New take** writes a different show with the same choices.
@@ -77,3 +77,5 @@ the tracks. Looks drive the lights; laser patterns drive the lasers.
 - [How do I…?](how-do-i.md) has short answers to common questions.
 - [Laser clips](05-laser-cues.md) explains every pattern and move.
 - [Live](08-live.md) is for playing your show in front of people.
+- [Real lasers](real-lasers.md) and [Real lights](real-lights.md) take it from the
+  screen into your room.

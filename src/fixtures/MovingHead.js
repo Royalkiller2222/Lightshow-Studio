@@ -107,8 +107,8 @@ export class MovingHead extends Fixture {
 
   update(dt) {
     // Mechanics
-    const targetPan = (this.attr16('Pan') / 65535 - 0.5) * this.panRange;
-    const targetTilt = (this.attr16('Tilt') / 65535 - 0.5) * this.tiltRange;
+    const targetPan = (this.attr01('Pan') - 0.5) * this.panRange;
+    const targetTilt = (this.attr01('Tilt') - 0.5) * this.tiltRange;
     this.pan = moveTowards(this.pan, targetPan, this.maxPanSpeed * dt);
     this.tilt = moveTowards(this.tilt, targetTilt, this.maxTiltSpeed * dt);
     this.yoke.rotation.y = THREE.MathUtils.degToRad(this.pan);

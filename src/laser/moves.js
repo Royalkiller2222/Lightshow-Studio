@@ -121,7 +121,9 @@ export const MOVES = [
     apply(p, beat, m, hear, clip) {
       p.size *= 1 - 0.94 * m.amount * throwLeft(clip);
       const hot = m.amount * Math.exp(-clip.t / clamp(clip.d * 0.1, 0.04, 0.3));
-      p.color = p.color.map((c) => c + (1 - c) * 0.55 * hot);
+      const white = (rgb) => rgb.map((c) => c + (1 - c) * 0.55 * hot);
+      p.color = white(p.color);
+      if (p.mix) p.mix = { ...p.mix, colors: p.mix.colors.map(white) };
       p.brightness *= 1 + 0.6 * hot;
     },
   },

@@ -56,6 +56,8 @@ Click a fixture to edit it on the right:
 - **Facing** and **Tilt** in degrees. **Roll** is under **More rotation**
   (Pro).
 - **Mirror** (Pro): which fixture is its twin, and a button to unlink them.
+- **Real laser** or **Real light**: connect the one it stands for. See
+  [Real lasers](real-lasers.md) and [Real lights](real-lights.md).
 - **DMX** (Pro): universe, start address and channels.
 
 ### Laser output (laser projectors only)
@@ -63,7 +65,8 @@ Click a fixture to edit it on the right:
 Each projector has settings of its own, on top of whatever clip it plays. So
 one show fits projectors of different kinds in different places.
 
-- **Size** makes everything it draws bigger or smaller.
+- **Size** makes everything it draws bigger or smaller, and **Height** flatter.
+  Flat pictures are for light that goes just over people's heads.
 - **Brightness limit** is the brightest it ever gets.
 - **Flip left–right** and **Flip up–down** are for projectors that hang
   backwards or upside down.
@@ -84,7 +87,7 @@ can edit right there. **Enter** goes to the next one down.
   address. (Two of the same type on the same address on purpose is fine: they
   then always do the same thing.)
 
-You only need addresses for real lights; see [DMX output](10-dmx-output.md).
+You only need addresses for real lights; see [Real lights](real-lights.md).
 
 ## The room
 

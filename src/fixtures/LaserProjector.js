@@ -3,11 +3,12 @@
 // Laser cues: `this.laser` (a LaserRig mounted on the fixture, aimed forward
 // and slightly down) draws whatever the laser tracks that target it play, after
 // this projector's output settings (`this.laserOut`: size, position, flip,
-// brightness limit). That part is visual-only, like all laser cues today.
+// brightness limit). A real laser connected to it (laser/RealLasers.js) draws the same.
 //
 // DMX (a look on the "Lasers" group, or a console): 6 channels — Dimmer, Red,
 // Green, Blue, Speed, Spread — drive a ring of beams pointing down over the
-// floor. Speed sets how fast it turns, Spread how wide it opens.
+// floor. Speed sets how fast it turns, Spread how wide it opens. (That one is for lasers
+// with DMX only: a real one that draws the laser cues doesn't get it.)
 
 import * as THREE from 'three';
 import { Fixture } from './Fixture.js';

@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyzeSong } from '../src/auto/analyze.js';
-import { riff, moments } from '../src/auto/burst.js';
+import { riff, moments, path } from '../src/auto/burst.js';
 import { generateShow, LiveDirector, normalizeAutoSettings, MOODS, INTENSITIES, RAY_PALETTES } from '../src/auto/director.js';
 import { RiffEar } from '../src/auto/liverays.js';
 import { middleSpots, middleOf, voicesOf, rayTracks, matchSpots, laserSpots, LASER_COUNTS } from '../src/core/rigs.js';
@@ -66,10 +66,10 @@ test('six lasers in the middle: in the room, symmetrical, recognised again, in f
     const spots = middleSpots(room);
     assert.equal(spots.length, 6);
     for (const s of spots) assert.ok(Math.abs(s.pos[0]) < room.width / 2 && s.pos[1] > 0.5 && s.pos[1] < room.height && Math.abs(s.pos[2]) < room.depth / 2);
-    assert.equal(matchSpots(spots, room), 'middle');
-    assert.ok(middleOf(spots) && Math.abs(middleOf(spots)[0]) < 0.01);
+    assert.deepEqual(matchSpots(spots, room), { n: 6, middle: true, above: false });
+    assert.ok(Math.abs(middleOf(spots).at[0]) < 0.01 && !middleOf(spots).above);
   }
-  for (const n of LASER_COUNTS) { assert.equal(matchSpots(laserSpots(n, ROOM), ROOM), n); assert.equal(middleOf(laserSpots(n, ROOM)), null, 'across the stage is not the middle'); }
+  for (const n of LASER_COUNTS) { assert.deepEqual(matchSpots(laserSpots(n, ROOM), ROOM), { n, middle: false, above: false }); assert.equal(middleOf(laserSpots(n, ROOM)), null, 'across the stage is not the middle'); }
   const xs = middleSpots(ROOM).map((s) => s.pos[0]), groups = voicesOf(xs);
   assert.equal(groups.length, 4);
   assert.deepEqual(groups.map((g) => g.length), [1, 1, 2, 2]);
@@ -127,6 +127,31 @@ test('a drop: dark before it, every laser on it, and on every snare', () => {
   }
 });
 
+test('never one figure over and over, never one colour alone', () => {
+  for (const seed of [1, 2, 3, 4]) {
+    const show = make({}, { seed });
+    for (const nth of [0, 1]) {
+      const list = during(show, part('drop', nth)), used = new Set(list.map((c) => c.pattern));
+      assert.ok(used.size >= 8, `${used.size} figures in a drop`);
+      const spinning = list.filter((c) => c.moves?.spin).reduce((a, c) => a + c.duration, 0) / list.reduce((a, c) => a + c.duration, 0);
+      assert.ok(spinning < 0.3, `${(spinning * 100).toFixed()} % of it only turns`);
+    }
+    for (const c of show.cues) assert.ok(c.colorRef.mode === 'mix' && new Set(c.colorRef.of).size > 1, `${c.pattern} at ${c.start} has one colour`);
+    // where every laser shines at once, they don't all have the same ones
+    const starts = Map.groupBy(show.cues, (c) => c.start);
+    for (const [t, all] of starts) if (all.length === 4) assert.ok(new Set(all.map((c) => String(c.colorRef.of))).size >= 3, `at ${t}`);
+    assert.ok(show.cues.filter((c) => c.params.trail).length > show.cues.length / 2, 'most of it leaves a trail');
+  }
+});
+
+test('a gesture begins where the one before it ended', () => {
+  const pick = (list) => list[Math.floor(Math.random() * list.length)], R = riff(song(), part('drop')), M = moments(R, { barLen: song().barLen, intensity: 'wild' });
+  for (let i = 0; i < 50; i++) {
+    const way = path(M, { beats: R.loop * 4, beatOf: R.beatOf, beatLen: BEAT, pick }), over = new Set(['bow', 'swoosh', 'weave', 'run', 'climb', 'fan', 'wings', 'row']);
+    way.forEach((g, k) => { const next = way[k + 1]; if (next && g.gesture !== 'star' && next.gesture !== 'star' && over.has(g.gesture) && over.has(next.gesture)) assert.ok(Math.cos(g.from - next.from) < 0, `${g.gesture} from ${g.from}, then ${next.gesture} from ${next.from}`); });
+  }
+});
+
 test('what comes back looks the same again, in swapped colours; another take is another show', () => {
   const show = make(), [a, b] = [0, 1].map((n) => during(show, part('drop', n)).slice(0, 40));
   assert.deepEqual(a.map((c) => c.pattern).slice(0, 12), b.map((c) => c.pattern).slice(0, 12));
@@ -169,7 +194,7 @@ test('by ear: it learns the riff and is right on it', () => {
       const beat = i * step * 2; // 120 BPM
       dir.update({ beat, bands: drums(beat), dt: step, pulse: 0.8 });
       const now = xs.map((_, k) => dir.cueFor(k));
-      for (const c of now) if (c) assert.ok(patternByKey(c.pattern) && Object.values(c.params).flat().every(Number.isFinite));
+      for (const c of now) if (c) assert.ok(patternByKey(c.pattern) && Object.values(c.params).flat().every(Number.isFinite) && c.mix.colors.length > 1);
       if (i < 24 * fps) continue;
       dark = now.some(Boolean) ? 0 : dark + step; longest = Math.max(longest, dark);
       if (now.every(Boolean) && !before?.every(Boolean)) { stars++; const q = (beat % 4) % 2; late = Math.max(late, Math.abs(q - 1) / 2); }

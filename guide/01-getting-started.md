@@ -11,7 +11,7 @@ Windows may say **"Windows protected your PC"** because the installer isn't
 code-signed yet. Click **More info → Run anyway**.
 
 On first launch, Windows Firewall asks whether the app may use the network.
-Allow it if you want to send DMX to real lights.
+Allow it if you want to use real lasers or lights on your network.
 
 After that, the app looks for new versions itself, once a week (see
 [Settings and updates](11-settings.md#updates)).
@@ -68,7 +68,8 @@ same either way.
 ## Looking around the 3D view
 
 - **Audience** stands you in the crowd, **Overview** looks into the room from
-  outside, and **Top** shows the plan.
+  outside, and **Top** shows the plan. **Wall** is there when the lasers stand
+  close together: it puts up a wall for them, and you see the figures they draw.
 - **Left-drag** orbits, **right-drag** moves sideways and **scroll** zooms.
 - The two sliders set the **haze** and the **room light**. Beams only show where
   there's haze for them to light up. The lamp button floods the room so you

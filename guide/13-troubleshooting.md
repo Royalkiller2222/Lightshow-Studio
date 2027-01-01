@@ -20,10 +20,6 @@ Check, in this order:
 Leave **Settings → Sharpness of the 3D view** on **Automatic**, or set it to
 **Light**. A smaller 3D view helps too.
 
-**My real laser does nothing.**
-Laser clips are drawn on the screen only for now. See
-[DMX output](10-dmx-output.md).
-
 ## Songs and timing
 
 **The lights come before the sound.**
@@ -76,15 +72,58 @@ Click **Start again**. It offers what you were working on.
 The message says why. Often the disk is full. If the old video is still open in
 a player, the new one gets a name of its own, such as "My show (2)".
 
-## Real lights
+## Real lasers
 
-**No DMX reaches my lights or QLC+.**
+**My laser isn't in the list.**
+- Is it on, and connected to the same network as the PC, or by USB? Does it have
+  one of the [interfaces](real-lasers.md#what-you-need) the app knows?
+- Close other laser programs: most lasers listen to one program only.
 - Windows Firewall has to let the app through. It asks at the first start; if
   you said no, allow "Lightshow Studio" in the firewall's settings.
-- In Pro, click the output pill and check the address, and that the app **plays
-  the show** and doesn't follow a console.
-- The universe and address of each fixture (Pro: the patch in Build) have to be
-  the same as on the real one.
+- If you know its network address, type it under **It isn't in the list?** and
+  press **Ask**.
+
+**It says "Ready" but stays dark.**
+- Press **Lasers on**. They are off each time the app starts.
+- Is there a clip at this moment, and is Blackout off?
+- Does the picture lie below the line under which no light may go? The window says
+  how much of it does.
+- The laser's own key, interlock and shutter have to be set too.
+
+**The picture is mirrored, or stands on its head.**
+Open the laser in the window and switch on **Left and right swapped** or **Upside
+down**. Use the test picture to check.
+
+**It flickers.**
+There is a lot in the picture. Choose a pattern with fewer beams, or a shorter
+**Trail**. If the data sheet of your laser
+says 40K or more, set its **Speed** to that (Pro).
+
+**It stops for a moment now and then.**
+Use a network cable instead of Wi-Fi.
+
+## Real lights
+
+**My USB-DMX adapter isn't in the list.**
+Give Windows a minute after plugging it in for the first time. Then it has to
+show up in the Windows Device Manager under **Ports (COM & LPT)**. If it doesn't,
+it needs the driver of its maker.
+
+**The adapter works, but a light does nothing or something odd.**
+- Its address has to be the one in the **Real lights** window, and its display has
+  to show the mode you filled in.
+- Every make has [channels of its own](real-lights.md#mine-has-other-channels). A
+  closed shutter is the most common reason for a dark light.
+- Swap the DMX cable, and check the order: out of one light, into the next.
+
+**No DMX reaches my lights over the network, or QLC+.**
+- Windows Firewall has to let the app through. It asks at the first start; if
+  you said no, allow "Lightshow Studio" in the firewall's settings.
+- Check the address in the **Real lights** window. In Pro, click the output pill
+  and check that the app **plays the show** and doesn't follow a console.
+- The universe and address of each fixture have to be the same as on the real
+  one.
+- While the start screen is open, real lights stay dark.
 
 **"… fixtures share DMX channels."**
 Two of them overlap. Give one a free address in the patch.

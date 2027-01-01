@@ -1,6 +1,7 @@
 // The other way Auto directs: every laser stands in one place, right in front of
-// you, and all you see are rays from there to the edges of the picture (Style "From
-// the middle"; the lasers: core/rigs.js middleSpots, the patterns: "Rays").
+// you, and all you see are rays from there to the edges of the picture, and figures
+// on the wall behind you (Style "From the middle"; the lasers: core/rigs.js
+// middleSpots, the patterns: "Rays" and "Figures of beams").
 //
 // There is no picture to look at in this style, only movement, so it isn't written
 // section by section but note by note:
@@ -8,20 +9,23 @@
 //   - It listens for the riff: which moments of a bar come back in every loop, and
 //     what sounds there (analyze.js findNotes). Each gets a gesture, and the same
 //     moment always the same one, so the light seems to play the song.
-//   - Every hit is a throw. Beams burst open white-hot and glide to a soft stop
-//     (moves.js Burst) while the next hit is already flying: that overlap is what
-//     flows. Colours cool down on the way (palettes.js, mode "blend").
+//   - A gesture is light that goes somewhere: a streak over an arch and back, two that
+//     part on top and meet below, a throw that bursts open white-hot and glides to a
+//     soft stop (moves.js Burst). It begins where the last one ended, and leaves a
+//     trail. No figure comes again before the others have had their turn (bag).
+//   - Never one colour alone: two or more in every figure, and other ones for each
+//     group of lasers, all from the palette of the part (palettes.js, mode "mix").
 //   - Quiet parts: one throw every phrase, another way each time, dark in between; or
-//     two slow stars overtaking each other. A verse: a star as a bed, its colour and
-//     shape melting into the next every other bar, and the melody thrown on top,
-//     upwards, then from below, then upwards again; a long one goes on to new ways.
+//     two slow figures moving against each other. A verse: a bed that melts from one
+//     figure into the next every other bar, and the melody thrown on top, one way for
+//     four phrases, then the next (WAYS).
 //   - A build is one star that turns faster and faster, gets company, and is pulled
-//     into a single point; then darkness.
+//     into a single point on top; then darkness; and there the drop bursts open.
 //   - A drop: one gesture for each sound and black in between. The snare is every
 //     laser at once, always. Long notes open up into it. Only a real beat gets this:
 //     a big moment without one flows like a verse, or the light would hit at nothing.
-//   - With a sound that rises, two arms rise until they meet; with one that falls they
-//     sink. A sound on the left gets a throw to the left.
+//   - With a sound that rises, two streaks climb until they meet; with one that falls
+//     they sink. A sound on the left gets a throw to the left.
 //   - When a part of the song comes back, its gestures do too, mirrored and with the
 //     colours swapped.
 //
@@ -115,51 +119,105 @@ export function choose(hits, beatOf, gap, most, beats) {
 }
 
 const UP = 0, DOWN = Math.PI, SIDE = Math.PI / 2;
+const opposite = (a) => (a > 0.01 ? a - Math.PI : a + Math.PI);
 /** The two tracks that take turns throwing. */
 const OUTER = [2, 3];
-const STARS = [['beam-star', 'twinkle', 'clover', 'twinkle'], ['twinkle', 'beam-star', 'twinkle', 'propeller'], ['hourglass', 'twinkle', 'beam-star', 'clover']];
 const spin = (every, dir) => ({ spin: { amount: 1, every, dir } });
 /** The light goes from one direction to another (both as rotations), fast, and stays there. */
 const swishTo = (from, to) => ({ rot: to, moves: { swish: { amount: r3(Math.min(1, Math.abs(from - to) / Math.PI)), dir: from > to ? 1 : -1 } } });
+/** Everything in the list comes once before anything comes again, and nothing twice in a row. */
+const bag = (list, pick) => {
+  let left = [], last = null;
+  return () => { if (!left.length) left = list.filter((x) => x !== last); const x = pick(left); left.splice(left.indexOf(x), 1); last = x; return x; };
+};
+/** n steps of a turning figure, one for each moment it lights up. (A full turn is no turn: the angles stay small.) */
+const steps = (n, from, by, turn = TURN) => ({ ease: 'step', keys: Array.from({ length: n }, (_, k) => ({ t: r3(k / n), v: r3((from + k * by) % turn) })) });
 
 /**
- * What the lasers can do with one sound: { star(t, seconds, set, kind, first), GESTURES }.
- * put(lane, pattern, t0, t1, o) makes the clip (o: size, bright, flow, rot, moves,
- * anim, colour, fadeOut); one / cools: a colour of the set, or one turning into another;
- * voices: how many groups of lasers there are.
+ * What every laser at once can be: for each group of lasers [pattern, colours, how].
+ * The first one is what a drop starts with: it bursts out of the point on top that the
+ * build was pulled into.
  */
-export function hands({ put, one, cools, voices, beatLen }) {
-  const v = (track) => `v${track}`, top = (group) => v(RAY_GROUPS[voices].lastIndexOf(group)); // (a star covers everything: each group's uppermost track)
+const BLAST = [['bow', 'cdb', { size: 1, moves: burst, fadeOut: 0.6 }], ['wedge', 'ba', { size: 1.5, moves: burst, fadeOut: 0.85 }], ['twinkle', 'abcd', { size: 1.2, flow: 4, turn: 8, fadeOut: 0.7 }], ['wings', 'dc', { size: 1.4, rot: DOWN, moves: burst, trail: 0.4, fadeOut: 0.7 }]];
+// (they burst open, flicker or climb; hardly one of them turns: a figure that spins draws the same rings as
+// every other. The first two are for one laser each, the others for a pair: those have few beams, or it is a fog.)
+const STARS = [
+  [['bow', 'cd', { moves: burst }], ['twinkle', 'da', { flow: 4 }], ['runners', 'bc', { size: 1.7, moves: burst, trail: 0.6 }], ['bow', 'ab', { rot: DOWN, moves: burst }]],            // arches from above and below
+  [['columns', 'abc', { flow: 4, trail: 0.4 }], ['eye', 'ca', { moves: burst }], ['frame', 'bd', { size: 1.4, moves: burst }], ['beam-row', 'dc', { rot: DOWN, moves: burst, trail: 0.4 }]], // a window with an eye in it
+  [['propeller', 'cdb', { size: 2, flicker: Math.PI / 3 }], ['clover', 'dc', { size: 2, flicker: Math.PI / 4 }], ['beam-row', 'ba', { rot: SIDE / 2, moves: burst, trail: 0.4 }], ['wings', 'ab', { moves: burst, trail: 0.4 }]], // triangle and square, flickering, and an X
+  [['loops', 'bcda', { flow: 4, trail: 0.8 }], ['twinkle', 'ad', { flow: 4 }], ['bow', 'db', { moves: burst }], ['wings', 'cb', { rot: DOWN, size: 1.4, moves: burst, trail: 0.5 }]],     // coils
+  [['small-rings', 'cbad', { flicker: 0.63 }], ['beam-star', 'ba', { size: 2, turn: -8, trail: 0.4 }], ['crosses', 'cd', { size: 1.2, moves: burst }], ['runners', 'ab', { rot: DOWN, size: 1.7, moves: burst, trail: 0.6 }]], // rings that jump round
+  [['twinkle', 'cb', { flow: 4 }], ['helix', 'da', { flow: 4, trail: 0.4 }], ['beam-row', 'cd', { moves: burst, trail: 0.4 }], ['beam-row', 'bd', { rot: DOWN, moves: burst, trail: 0.4 }]], // a cloud between two rows
+];
 
-  /** Every laser: a full star in all directions, spinning. first: the one a drop starts with, with a blast of light upwards in it. */
+/**
+ * What the lasers can do with one sound: { star(t, seconds, set, kind, first), GESTURES,
+ * play(lane, t, seconds, way, colour, bright) }.
+ * put(lane, pattern, t0, t1, o) makes the clip (o: size, bright, flow, rot, trail, moves,
+ * anim, colour, fadeOut); mix(set, 'ab'): several colours of the set at once; voices: how
+ * many groups of lasers there are.
+ */
+export function hands({ put, mix, voices, beatLen }) {
+  const v = (track) => `v${track}`, top = (group) => v(RAY_GROUPS[voices].lastIndexOf(group)); // (a star covers everything: each group's uppermost track)
+  const two = (set, side) => mix(set, side === 3 ? 'db' : 'cb'); // (whoever throws next has other colours)
+
+  /** Every laser at once. kind: which of them; first: the one a drop starts with. */
   function star(t, d, set, kind, first = false) {
-    const dir = kind % 2 ? 1 : -1, colours = ['b', 'c', 'a', 'b'];
-    STARS[kind % STARS.length].slice(0, voices).forEach((pattern, i) => {
-      if (first && i === 1) { put(top(i), 'wedge', t, t + d, { size: 1.5, moves: burst, colour: one(set, 'b'), fadeOut: 0.85 }); return; }
-      const cloud = pattern === 'twinkle';
-      put(top(i), pattern, t, t + d, { size: cloud ? 1 : 2, flow: cloud ? 4 : 0, rot: [0, 0.2, 0.1, 0.3][i], moves: { ...spin(first ? 8 : 4, i % 2 ? -dir : dir), ...(first ? { burst: { amount: 0.8 } } : {}) }, colour: one(set, colours[i]), fadeOut: first ? 0.8 : 0.4 });
+    const dir = kind % 2 ? 1 : -1, n = clamp(Math.round((d * 4) / beatLen), 1, 12); // (flicker: a sixteenth on, a sixteenth further on)
+    (first ? BLAST : STARS[((kind % STARS.length) + STARS.length) % STARS.length]).slice(0, voices).forEach(([pattern, colours, { turn, flicker, moves, ...how }], i) => {
+      put(top(i), pattern, t, t + d, { size: 1, fadeOut: 0.4, ...how, moves: { ...moves, ...(turn ? spin(Math.abs(turn), Math.sign(turn) * dir) : {}) }, ...(flicker ? { anim: { rotZ: steps(n, 0, flicker) } } : {}), colour: mix(set, colours) });
     });
   }
 
   /**
-   * What a sound can look like: (t, room: seconds until the next one, { set, side:
-   * the track whose turn it is, from: the direction the light is in, to: where it goes }).
+   * What a sound can look like: (t, room: seconds until the next one, { set, side: the
+   * track whose turn it is, from: the direction the light is in, to: where it goes, dir }).
    */
   const GESTURES = {
-    swish: (t, room, { set, side, from, to }) => put(v(side), 'beam-arch', t, t + clamp(room * 0.8, 0.12, 0.24), { size: 0.2, ...swishTo(from, to), colour: one(set, 'b'), fadeOut: 0.3 }),
-    fan: (t, room, { set, side, from }) => put(v(side), 'beam-arch', t, t + clamp(room * 1.1, 0.25, 0.9), { size: 1.1, rot: from, moves: { burst: { amount: 0.8 } }, colour: one(set, 'd'), fadeOut: 0.6 }),
-    wings: (t, room, { set, side, from }) => put(v(side), 'wings', t, t + clamp(room * 1.1, 0.25, 1), { size: 1.2, rot: from, moves: burst, colour: cools(set, 'c', 'a'), fadeOut: 0.55 }),
-    petals: (t, room, { set, side, from }) => put(v(side), 'hourglass', t, t + clamp(room * 0.95, 0.25, 0.9), { rot: from + SIDE, colour: one(set, 'b'), anim: { size: { ease: 'smooth', keys: [{ t: 0, v: 0.1 }, { t: 0.45, v: 1.2 }, { t: 1, v: 0.05 }] } } }),
-    stack: (t, room, { set, side, from }) => put(v(side), 'clover', t, t + Math.min(room * 0.95, beatLen * 2), { size: 0.3, rot: from + Math.PI / 4, colour: one(set, 'c'), anim: { points: { ease: 'step', keys: [0, 1, 2, 3].map((k) => ({ t: k / 4, v: (k + 1) / 4 })) }, rotZ: { ease: 'step', keys: [0, 1, 2, 3].map((k) => ({ t: k / 4, v: r3(from + Math.PI / 4 + (k * Math.PI) / 9) })) } } }),
-    open: (t, room, { set, side, from }) => put(v(side), 'wedge', t, t + room * 0.97, { rot: from, colour: one(set, 'd'), anim: { size: line(0.06, 1.3, 'in'), brightness: line(0.4, 0.9) } }),
-    close: (t, room, { set, side, to }) => put(v(side), 'wings', t, t + room * 0.97, { rot: to, colour: one(set, 'b'), anim: { size: line(1.9, 0.02, 'in') } }),
-    pendulum: (t, room, { set, side, from }) => put(v(side), 'wedge', t, t + room * 0.95, { size: 0.32, rot: from, moves: { swing: { amount: 1, every: 2 } }, colour: one(set, 'b'), fadeOut: 0.1 }),
-    arrows: (t, room, { set, side, from }) => put(v(side), 'fountain', t, t + room * 0.95, { size: 0.9, flow: 4, rot: from, colour: one(set, 'b') }),
-    round: (t, room, { set, side, from, to }) => put(v(side), 'chase', t, t + room * 0.95, { size: 0.8, flow: from > to ? 2 : -2, colour: one(set, 'c') }),
-    blades: (t, room, { set, side, from, to }) => put(v(side), 'windmill', t, t + room * 0.95, { size: 0.4, ...swishTo(from, from + (to > from ? 1 : -1) * SIDE), colour: one(set, 'a'), fadeOut: 0.3 }),
+    // from one place to another
+    swish: (t, room, { set, side, from, to }) => put(v(side), 'beam-arch', t, t + clamp(room * 0.8, 0.12, 0.24), { size: 0.3, trail: 0.45, ...swishTo(from, to), colour: two(set, side), fadeOut: 0.3 }),
+    swoosh: (t, room, { set, side, from, dir }) => put(v(side), 'swoosh', t, t + clamp(room * 0.92, 0.2, 0.62), { rot: from, trail: 0.4, colour: two(set, side), anim: { size: dir < 0 ? line(1.8, 0) : line(0.2, 2) } }),
+    dash: (t, room, { set, side, from, dir }) => put(v(side), 'beam-row', t, t + clamp(room * 0.9, 0.14, 0.4), { size: 0.2, rot: from, trail: 0.55, colour: mix(set, side === 3 ? 'da' : 'dc'), anim: { posX: line(-0.75 * dir, 0.75 * dir, 'out') }, fadeOut: 0.3 }), // a short line that shoots across
+    weave: (t, room, { set, side, from, dir }) => { // over the arch, back, and over again
+      const n = Math.max(2, Math.round(room / Math.max(0.27, beatLen * 0.5)));
+      put(v(side), 'swoosh', t, t + room * 0.96, { rot: from, trail: 0.4, colour: mix(set, side === 3 ? 'dcb' : 'cba'), anim: { size: { ease: 'linear', keys: Array.from({ length: n + 1 }, (_, k) => ({ t: r3(k / n), v: (k % 2 === 0) === dir > 0 ? 0 : 2 })) } } });
+    },
+    run: (t, room, { set, side, from }) => put(v(side), 'runners', t, t + Math.min(room * 0.97, beatLen * 2), { rot: from, trail: 0.55, colour: two(set, side), anim: { size: line(0.35, 2) } }), // parts here, meets on the other side
+    blades: (t, room, { set, side, from, to }) => put(v(side), 'windmill', t, t + room * 0.95, { size: 0.4, ...swishTo(from, from + (to > from ? 1 : -1) * SIDE), colour: mix(set, 'ab'), fadeOut: 0.3 }),
+    pendulum: (t, room, { set, side, from }) => put(v(side), 'wedge', t, t + room * 0.95, { size: 0.32, rot: from, trail: 0.3, moves: { swing: { amount: 1, every: 2 } }, colour: two(set, side), fadeOut: 0.1 }),
+    // bursts open and glides
+    fan: (t, room, { set, side, from }) => put(v(side), 'beam-arch', t, t + clamp(room * 1.1, 0.25, 0.9), { size: 1.1, rot: from, trail: 0.35, moves: { burst: { amount: 0.8 } }, colour: mix(set, side === 3 ? 'da' : 'dc'), fadeOut: 0.6 }),
+    bow: (t, room, { set, side, from }) => put(v(side), 'bow', t, t + clamp(room * 1.05, 0.3, 1.1), { rot: from, moves: burst, colour: mix(set, side === 3 ? 'cd' : 'bc'), fadeOut: 0.55 }),
+    wings: (t, room, { set, side, from }) => put(v(side), 'wings', t, t + clamp(room * 1.1, 0.25, 1), { size: 1.2, rot: from, trail: 0.45, moves: burst, colour: mix(set, side === 3 ? 'bd' : 'ca'), fadeOut: 0.55 }),
+    row: (t, room, { set, side, from }) => put(v(side), 'beam-row', t, t + clamp(room, 0.25, 0.9), { rot: from, trail: 0.35, moves: burst, colour: mix(set, side === 3 ? 'da' : 'db'), fadeOut: 0.55 }),
+    eye: (t, room, { set, side, from }) => put(v(side), 'eye', t, t + clamp(room, 0.25, 0.9), { rot: from ? SIDE : 0, moves: burst, colour: two(set, side), fadeOut: 0.55 }),
+    frame: (t, room, { set, side, from }) => put(v(side), 'frame', t, t + clamp(room, 0.25, 0.9), { size: 1.3, rot: from ? SIDE / 2 : 0, moves: burst, colour: mix(set, 'bdca'), fadeOut: 0.55 }),
+    crosses: (t, room, { set, side, dir }) => put(v(side), 'crosses', t, t + clamp(room, 0.25, 0.9), { size: 1.2, trail: 0.35, moves: { ...burst, swish: { amount: 0.2, dir } }, colour: mix(set, side === 3 ? 'da' : 'cb'), fadeOut: 0.5 }),
+    petals: (t, room, { set, side, from }) => put(v(side), 'hourglass', t, t + clamp(room * 0.95, 0.25, 0.9), { rot: from + SIDE, trail: 0.4, colour: mix(set, side === 3 ? 'db' : 'bc'), anim: { size: { ease: 'smooth', keys: [{ t: 0, v: 0.1 }, { t: 0.45, v: 1.2 }, { t: 1, v: 0.05 }] } } }),
+    // keeps moving for as long as the sound lasts
+    climb: (t, room, { set, side, from }) => put(v(side), 'columns', t, t + Math.min(room * 0.97, beatLen * 2.5), { rot: from + DOWN, flow: 4, trail: 0.4, colour: mix(set, 'cbda'), anim: { size: line(0.15, 1, 'out') }, fadeOut: 0.25 }),
+    loops: (t, room, { set, side, dir }) => put(v(side), 'loops', t, t + room * 0.97, { flow: 4 * dir, trail: 0.75, colour: mix(set, 'bcda'), fadeOut: 0.35 }),
+    ribbon: (t, room, { set, side, from, dir }) => put(v(side), 'infinity', t, t + room * 0.97, { rot: from ? SIDE : 0, flow: 4 * dir, trail: 0.5, colour: mix(set, side === 3 ? 'dcb' : 'cba'), fadeOut: 0.3 }),
+    twist: (t, room, { set, side, from, dir }) => put(v(side), 'helix', t, t + room * 0.97, { rot: from ? SIDE : 0, flow: 4 * dir, trail: 0.4, colour: two(set, side), fadeOut: 0.3 }),
+    arrows: (t, room, { set, side, from }) => put(v(side), 'fountain', t, t + room * 0.95, { size: 0.9, flow: 4, rot: from, trail: 0.35, colour: mix(set, 'bcd') }),
+    // flashes, turned a little further each time, black in between
+    rings: (t, room, { set, side, dir }) => put(v(side), 'small-rings', t, t + room * 0.95, { colour: mix(set, 'bcda'), moves: { strobe: { amount: 1, every: 0.25 } }, anim: { rotZ: steps(clamp(Math.round((room * 4) / beatLen), 1, 12), 0, dir * 0.63) } }),
+    blink: (t, room, { set, side, from, dir }) => put(v(side), side === 3 ? 'small-rings' : 'crosses', t, t + clamp(room * 0.6, 0.08, 0.16), { size: 1.1, rot: from + dir * 0.4, colour: mix(set, side === 3 ? 'dcab' : 'cb') }),
+    stack: (t, room, { set, side, from }) => put(v(side), 'clover', t, t + Math.min(room * 0.95, beatLen * 2), { size: 0.3, rot: from + Math.PI / 4, colour: mix(set, 'cbda'), anim: { points: steps(4, 0.25, 0.25, 2), rotZ: steps(4, from + Math.PI / 4, Math.PI / 9) } }),
+    // opens up into the next sound, or is pulled into a point for it
+    open: (t, room, { set, side, from }) => put(v(side), 'wedge', t, t + room * 0.97, { rot: from, colour: two(set, side), anim: { size: line(0.06, 1.3, 'in'), brightness: line(0.4, 0.9) } }),
+    close: (t, room, { set, side, to }) => put(v(side), 'wings', t, t + room * 0.97, { rot: to, trail: 0.4, colour: mix(set, side === 3 ? 'bd' : 'bc'), anim: { size: line(1.9, 0.02, 'in') } }),
+    meet: (t, room, { set, side, to }) => put(v(side), 'runners', t, t + room * 0.98, { rot: to + DOWN, trail: 0.6, colour: two(set, side), anim: { size: { ease: 'linear', keys: [{ t: 0, v: 0.35 }, { t: 0.5, v: 0.85 }, { t: 1, v: 2 }] } } }), // (off with the sound, faster and faster)
   };
 
-  return { star, GESTURES };
+  /** One note of a melody, thrown the way `way` says (WAYS). */
+  function play(lane, t, d, way, colour, bright) {
+    const o = { rot: way.rot, bright, colour, trail: way.trail ?? 0.45, fadeOut: 0.6 };
+    if (way.run) put(lane, 'swoosh', t, t + Math.min(d, 0.75), { ...o, fadeOut: 0, anim: { size: way.run < 0 ? line(1.8, 0) : line(0.2, 2) } });
+    else put(lane, way.pattern || 'wings', t, t + d, { ...o, size: way.size, moves: burst });
+  }
+
+  return { star, GESTURES, play };
 }
 
 /**
@@ -175,33 +233,46 @@ export function moments(R, { meter = 4, barLen, intensity = 'balanced' }) {
   return { snares, loud, plan: [...snares, ...others].sort((x, y) => R.beatOf(x) - R.beatOf(y)) };
 }
 
+/** Which gestures suit how much time there is until the next sound (seconds, roughly). */
+const SHORT = ['dash', 'swoosh', 'blink', 'swoosh', 'swish'], MIDDLE = ['bow', 'swoosh', 'wings', 'run', 'row', 'eye', 'fan', 'frame', 'crosses', 'petals', 'dash'];
+const LONG = ['weave', 'loops', 'run', 'climb', 'rings', 'ribbon', 'arrows', 'twist', 'bow', 'stack', 'pendulum', 'blades'], INTO = ['meet', 'open', 'close', 'meet'];
+/** The light has gone to the other side when they are over. */
+const CROSSES = new Set(['fan', 'wings', 'bow', 'row', 'arrows', 'pendulum', 'swoosh', 'weave', 'run', 'climb']);
+/** All of them, dealt out so that nothing comes twice before everything has come once. */
+export const gestureBags = (pick) => ({ short: bag(SHORT, pick), middle: bag(MIDDLE, pick), long: bag(LONG, pick), into: bag(INTO, pick), mate: bag(['under', null, 'over', 'under', null], pick) });
+
 /**
- * What each of those moments does, for one time round: [{ gesture, loud?, from, to, side }].
- * One gesture hands over to the next: it starts in the direction the last one left the
- * light in. pick(list): chance.
+ * What each of those moments does, for one time round: [{ gesture, loud?, from, to, dir,
+ * side, mate }]. One gesture hands over to the next: it starts in the direction the last
+ * one left the light in. mate: what another laser does at the same time ('under': a row
+ * opposite, 'over': a streak across, or nothing). bags: gestureBags(pick); pick(list): chance.
  */
-export function path({ snares, loud, plan }, { beats, beatOf, beatLen, pick }) {
+export function path({ snares, loud, plan }, { beats, beatOf, beatLen, pick, bags = gestureBags(pick) }) {
   let here = pick([UP, DOWN]), dir = pick([1, -1]), turn = 0;
   return plan.map((h, i) => {
     if (snares.includes(h)) { here = pick([UP, DOWN, UP]); return { gesture: 'star', loud: loud.has(h) }; } // (the light is everywhere: a new start)
     const nextOne = plan[(i + 1) % plan.length], room = ((((beatOf(nextOne) - beatOf(h)) % beats) + beats) % beats || beats) * beatLen, into = snares.includes(nextOne);
-    const gesture = into && room >= 0.4 ? pick(['open', 'close', 'open']) : room < 0.32 ? 'swish' : room < 0.8 ? pick(['fan', 'wings', 'swish', 'fan', 'petals', 'blades']) : pick(['arrows', 'pendulum', 'wings', 'stack', 'round', 'fan']);
-    const r = { gesture, from: here, to: here, side: OUTER[turn++ % 2] };
-    if (['swish', 'round', 'blades'].includes(gesture)) { r.to = here + dir * pick([0.5, 0.75, 1]) * Math.PI; if (Math.abs(r.to) > Math.PI) r.to -= Math.sign(r.to) * TURN; r.from = r.to - dir * Math.abs(r.from - r.to) % TURN; dir = -dir; here = r.to; }
-    else if (['fan', 'wings', 'arrows', 'pendulum'].includes(gesture)) here = Math.abs(here) < 1 ? DOWN : UP; // the answer comes from the other side
+    const gesture = into && room >= 0.4 ? bags.into() : room < 0.3 ? bags.short() : room < 0.8 ? bags.middle() : bags.long();
+    const r = { gesture, from: here, to: into ? UP : here, dir, side: OUTER[turn++ % 2], mate: room >= 0.3 ? bags.mate() : null };
+    dir = -dir;
+    if (['swish', 'blades'].includes(gesture)) { r.to = here + dir * pick([0.5, 0.75, 1]) * Math.PI; if (Math.abs(r.to) > Math.PI) r.to -= Math.sign(r.to) * TURN; r.from = r.to - dir * Math.abs(r.from - r.to) % TURN; here = r.to; }
+    else if (CROSSES.has(gesture)) here = opposite(here); // the answer comes from the other side
     return r;
   });
 }
 
 /**
  * How a verse throws its melody, one way for four phrases, then the next: (phrase 0..3,
- * the i-th of its n notes) -> { rot, size, pattern ('wings' if it doesn't say) }. The
- * left and the right laser of a pair mirror each other: what goes to one side goes to both.
+ * the i-th of its n notes) -> { rot, size, pattern ('wings' if it doesn't say), trail, run:
+ * ±1 for a streak over the arch }. The left and the right laser of a pair mirror each
+ * other: what goes to one side goes to both.
  */
 export const WAYS = [
-  (p) => ({ rot: [UP, DOWN, UP, SIDE][p], size: p % 2 ? 1.05 : 0.85 }),                                             // up, from below, up, to the sides
-  (p, i, n) => ({ rot: (p > 1 ? DOWN : UP) + (p % 2 ? 1 : -1) * 1.9 * ((2 * i + 1) / n - 1), size: 0.6 }),          // a hand that passes over, note by note, and back
-  (p, i) => (i % 2 ? { rot: p % 2 ? DOWN : UP, size: 1.1, pattern: 'beam-arch' } : { rot: SIDE, size: 0.7 }),       // the sides call, the middle answers
+  (p, i) => ({ pattern: i % 4 === 3 ? 'bow' : 'runners', rot: [UP, DOWN, UP, UP][p], size: i % 4 === 3 ? 1 : 1.75, trail: 0.6 }), // parts on top and runs down both sides; every fourth stays an arch
+  (p, i) => ({ pattern: ['wings', 'beam-row', 'wings', 'beam-arch'][i % 4], rot: [UP, DOWN, UP, SIDE][p], size: p % 2 ? 1.05 : 0.85 }), // up, from below, up, to the sides
+  (p, i) => (i % 4 === 3 ? { pattern: 'bow', rot: p % 2 ? DOWN : UP, size: 1 } : { rot: p % 2 ? DOWN : UP, run: i % 2 ? -1 : 1 }), // over the arch and back, then all of it; then under it
+  (p, i, n) => ({ pattern: (p + i) % 2 ? 'wings' : 'beam-arch', rot: (p > 1 ? DOWN : UP) + (p % 2 ? 1 : -1) * 1.9 * ((2 * i + 1) / n - 1), size: 0.6 }), // a hand that passes over, note by note, and back
+  (p, i) => (i % 2 ? { rot: p % 2 ? DOWN : UP, size: 1, pattern: 'bow' } : { rot: SIDE, size: 0.7 }),               // the sides call, the middle answers
 ];
 
 /**
@@ -228,12 +299,13 @@ export function burstShow(an, { s, rand, dice, style, colours, voices = 4, right
   };
   const swapped = (set) => ({ ...set, a: set.b, b: set.a });
 
-  /** One clip. o: size, bright, flow, rot (radians), points, moves, anim, colour (a colorRef), fadeIn, fadeOut (parts of its length). */
+  /** One clip. o: size, bright, flow, rot (radians), trail, points, moves, anim, colour (a colorRef), fadeIn, fadeOut (parts of its length). */
   const put = (lane, pattern, t0, t1, o) => {
     const d = t1 - t0;
     if (d < 0.07) return null;
     const c = { lane, pattern, start: r3(t0), duration: r3(d), params: { size: o.size ?? 1, brightness: clamp(o.bright ?? 1, 0.05, 1), flow: o.flow ?? 0, rotZ: r3(o.rot ?? 0) }, colorRef: o.colour };
     if (o.points) c.params.points = o.points;
+    if (o.trail) c.params.trail = o.trail;
     if (o.moves && Object.keys(o.moves).length) c.moves = structuredClone(o.moves); // (every clip its own: they are edited one by one)
     if (o.anim) c.anim = o.anim;
     if (o.fadeIn) c.fadeIn = r3(o.fadeIn * d);
@@ -241,18 +313,18 @@ export function burstShow(an, { s, rand, dice, style, colours, voices = 4, right
     cues.push(c);
     return c;
   };
-  const one = (set, k) => ({ palette: set.pal.id, mode: 'pick', index: set[k], every: 1, fade: false });
-  const cools = (set, from, to) => ({ palette: set.pal.id, mode: 'blend', index: set[from], to: set[to], every: 1, fade: false });
+  /** Several colours of the set at once ('ab': its first and its second). run: every so many beats they move on by one beam. */
+  const mix = (set, keys, run = 0) => ({ palette: set.pal.id, mode: 'mix', index: set[keys[0]], of: [...keys].map((k) => set[k]), every: run, fade: run > 0 });
   const barT = (b, sec) => (b < sec.bar1 && b < bars.length ? bars[b].t : sec.end);
 
-  const { star, GESTURES } = hands({ put, one, cools, voices, beatLen });
+  const { star, GESTURES, play: playNote } = hands({ put, mix, voices, beatLen });
 
   // ------------------------------------------------------------- quiet
   /**
    * One throw into the dark for each sound that stands out. In a break, and in the
-   * second half of an intro, two stars turn slowly under it: one thin and wide, one of
-   * a few thick arms, against each other. While one of them changes its shape, the
-   * other is at its brightest, so a long break is never the same for long.
+   * second half of an intro, two figures move slowly under it, against each other: beams
+   * on their way round a curve, and a few thick arms. While one of them changes into the
+   * next, the other is at its brightest, so a long break is never the same for long.
    */
   function quiet({ sec, set, look, at, end, prev, next }) {
     const n = sec.bar1 - sec.bar0, beat = hasBeat(sec), stars = sec.kind === 'break' || (sec.energy > 0.3 && n >= 8), from = at(prev ? sec.bar0 : sec.bar0 + Math.floor(n / 2));
@@ -261,11 +333,12 @@ export function burstShow(an, { s, rand, dice, style, colours, voices = 4, right
       const turning = (track, first, wear) => {
         for (let t = from - first, k = 0; t < end - 0.5; t += long, k++) {
           const t0 = Math.max(from, t), t1 = Math.min(end, t + long), d = t1 - t0, rise = Math.min(3, d * 0.3) / d, last = t1 > end - 0.05;
-          if (d > 0.5) put(v(track), wear.pattern(k), t0, t1, { size: wear.size(k), bright: wear.bright * look.bright, flow: wear.flow, moves: spin(wear.every, k % 2 ? -1 : 1), colour: one(set, wear.colours[k % 2]), fadeIn: rise, fadeOut: last && intoBuild ? 0.1 : rise });
+          if (d > 0.5) put(v(track), wear.pattern(k), t0, t1, { size: wear.size(k), bright: wear.bright * look.bright, flow: wear.flow(k), trail: 0.7, moves: wear.every(k) ? spin(wear.every(k), k % 2 ? -1 : 1) : null, colour: mix(set, wear.colours[k % 2], wear.run), fadeIn: rise, fadeOut: last && intoBuild ? 0.1 : rise });
         }
       };
-      turning(0, 0, { pattern: () => 'beam-star', size: () => 1, bright: 0.36, flow: 0.5, every: 32, colours: 'ab' });
-      if (voices > 1) turning(1, end - from > long * 1.5 ? long / 2 : 0, { pattern: (k) => ARMS[(k + shift) % 3][0], size: (k) => ARMS[(k + shift) % 3][1], bright: 0.44, flow: 0, every: 16, colours: 'ba' });
+      const SLOW = ['carousel', 'beam-star', 'infinity'];
+      turning(0, 0, { pattern: (k) => SLOW[(k + shift) % 3], size: () => 1, bright: 0.42, flow: (k) => (SLOW[(k + shift) % 3] === 'beam-star' ? 0.5 : 1), every: (k) => (SLOW[(k + shift) % 3] === 'beam-star' ? 32 : 0), colours: ['ab', 'ba'], run: 8 });
+      if (voices > 1) turning(1, end - from > long * 1.5 ? long / 2 : 0, { pattern: (k) => ARMS[(k + shift) % 3][0], size: (k) => ARMS[(k + shift) % 3][1], bright: 0.44, flow: () => 0, every: () => 16, colours: ['bd', 'ac'], run: 0 });
     }
     // which sounds: the strongest ones that are far enough apart (the first of the song always; with a beat going on they gather towards the end)
     const per = ([1, 2, 4].find((p) => p * an.barLen >= 3.4) ?? 4) * an.barLen * 0.9, half = at(sec.bar0 + Math.floor(n / 2)), apart = (t) => (beat ? (t >= half ? per / 2 : per) : stars && t >= from ? per * 1.7 : per);
@@ -280,8 +353,9 @@ export function burstShow(an, { s, rand, dice, style, colours, voices = 4, right
       const room = (picked[k + 1] ?? end) - t, long = Math.min(room - 0.12, stars && t >= from ? 4.5 : 7);
       if (long < 0.7) return;
       way = (way + TURN * (0.3 + 0.4 * luck())) % TURN; dir = -dir;
-      if (stars && t >= from) put(v(OUTER[k % 2]), 'wings', t, t + long, { size: 0.55 + 0.25 * luck(), bright: 0.8, rot: k % 2 ? UP : DOWN, moves: burst, colour: cools(set, k % 2 ? 'c' : 'd', 'a'), fadeOut: 0.75 });
-      else put(v(OUTER[k % 2]), 'beam-arch', t, t + long, { size: 0.75, bright: 0.85, rot: way, moves: { ...burst, swish: { amount: 0.28, dir } }, colour: cools(set, k % 4 < 2 ? 'b' : 'd', 'a'), fadeOut: 0.7 });
+      const lane = v(OUTER[k % 2]), colour = mix(set, ['ba', 'db', 'cb', 'ad'][k % 4]);
+      if (stars && t >= from) put(lane, k % 3 === 2 ? 'runners' : 'wings', t, t + long, { size: k % 3 === 2 ? 1.6 : 0.55 + 0.25 * luck(), bright: 0.85, rot: k % 2 ? UP : DOWN, trail: 0.7, moves: burst, colour, fadeOut: 0.75 });
+      else put(lane, ['beam-arch', 'beam-row', 'runners'][k % 3], t, t + long, { size: k % 3 === 2 ? 1.1 : 0.75, bright: 0.9, rot: way, trail: 0.7, moves: { ...burst, swish: { amount: 0.28, dir } }, colour, fadeOut: 0.7 });
     });
   }
 
@@ -293,15 +367,16 @@ export function burstShow(an, { s, rand, dice, style, colours, voices = 4, right
     if (!turns.has(sec.group)) turns.set(sec.group, used++);
     const wayOf = (phrase) => turns.get(sec.group) + (sec.repeat || 0) + Math.floor(phrase / 4), wear = (phrase) => (Math.floor(phrase / 4) % 2 ? swapped(set) : set);
     const shut = dropNext && n > 2 ? at(sec.bar1 - 1) : end; // into a drop: the last bar pulls everything into a point
-    const beds = [['clover', 1.5], ['hourglass', 1.9], ['propeller', 1.7]];
+    // (slow: it moves by itself, no need to turn it)
+    const beds = [['carousel', 1, 1], ['beam-star', 1], ['ellipses', 0.8, 1], ['clover', 1.5], ['infinity', 1, 1], ['propeller', 1.7], ['helix', 1, 0.5], ['hourglass', 1.9]];
     for (let b = sec.bar0, k = 0; b < sec.bar1; b += per, k++) {
-      const a = k % 2 === 0, t0 = at(b), t1 = Math.min(shut, at(Math.min(sec.bar1, b + per))), last = t1 >= shut - 0.05, [pattern, size] = a ? ['beam-star', 1] : beds[((k >> 1) + shift) % 3];
+      const a = k % 2 === 0, t0 = at(b), t1 = Math.min(shut, at(Math.min(sec.bar1, b + per))), last = t1 >= shut - 0.05, [pattern, size, slow] = beds[(k + shift * 4) % beds.length];
       if (t1 - t0 < 0.3) continue;
       const from = k ? t0 - melt / 2 : t0, to = last ? t1 : t1 + melt / 2, d = to - from;
-      put(v(k % 2), pattern, from, to, { size, flow: a ? 0.5 : 0.25, bright: (soft ? 0.3 : 0.4) * look.bright, moves: spin(32, a ? dir : -dir), colour: one(wear(k), a ? 'a' : 'b'),
+      put(v(k % 2), pattern, from, to, { size, flow: slow ? slow * (a ? dir : -dir) : 0.5, bright: (soft ? 0.32 : 0.42) * look.bright, trail: 0.6, moves: slow ? null : spin(32, a ? dir : -dir), colour: mix(wear(k), ['ab', 'bd', 'ba', 'ac'][k % 4], 4),
         fadeIn: (k ? melt : Math.min(1.2, d / 3)) / d, fadeOut: last ? (dropNext ? 0 : 0.2) : melt / d });
     }
-    if (shut < end) [['hourglass', 'a', 1], ['propeller', 'b', -1]].slice(0, voices).forEach(([pattern, k, way], i) => put(v(i), pattern, shut, end, { colour: one(set, k), anim: { size: line(2, 0.02, 'in'), rotZ: line(0, way * dir * 0.5 * TURN, 'in'), brightness: line(0.45, 1) } }));
+    if (shut < end) [['beam-arch', 'ab', 1], ['wings', 'bc', -1]].slice(0, voices).forEach(([pattern, keys, way], i) => put(v(i), pattern, shut, end, { trail: 0.4, colour: mix(set, keys), anim: { size: line(2, 0.02, 'in'), rotZ: line(way * dir * 0.5 * TURN, 0, 'out'), brightness: line(0.45, 1) } }));
 
     const R = riffOf(sec), notes = choose(R.hits, R.beatOf, soft ? 1 : 0.6, Math.round((soft ? 2 : 3.2) * R.loop * DENSITY[s.intensity]), R.loop * meter);
     const phrases = Array.from({ length: Math.ceil(n / per) }, () => []);
@@ -310,26 +385,31 @@ export function burstShow(an, { s, rand, dice, style, colours, voices = 4, right
       const out = list.map((x, i) => ({ ...x, p, ...WAYS[wayOf(p) % WAYS.length](p % 4, i, list.length) }));
       // from one phrase to the next the light swings over, and lands where that one begins
       const next = phrases[p + 1]?.[0], here = out.at(-1), there = next && WAYS[wayOf(p + 1) % WAYS.length]((p + 1) % 4, 0, phrases[p + 1].length).rot, long = Math.min(0.5, beatLen * 0.75);
-      if (here && next && Math.abs(there - here.rot) > 0.5 && next.t - here.t > long + 0.2) out.push({ t: next.t - long, d: long, p, over: { from: here.rot, to: there } });
+      const left = here && (here.run || here.pattern === 'runners' ? opposite(here.rot) : here.rot); // (where its light has run to)
+      if (here && next && Math.abs(there - left) > 0.5 && next.t - here.t > long + 0.2) out.push({ t: next.t - long, d: long, p, over: { from: left, to: there } });
       return out;
     });
     throws.forEach((x, i) => {
       const lane = v(OUTER[i % 2]), until = throws[i + 2]?.t ?? shut, own = wear(x.p); // (until: its laser is needed again)
-      if (x.over) { put(lane, 'beam-arch', x.t, x.t + x.d, { size: 0.2, bright: soft ? 0.5 : 0.8, ...swishTo(x.over.from, x.over.to), colour: one(own, 'b'), fadeOut: 0.3 }); return; }
-      put(lane, x.pattern || 'wings', x.t, Math.min(shut, x.t + clamp(until - x.t, 0.35, x.p % 2 ? 2.2 : 1.5)), { size: x.size, bright: clamp(0.6 + 0.4 * x.v, 0.5, 1), rot: x.rot, moves: burst, colour: cools(own, 'c', x.p % 2 ? 'b' : 'a'), fadeOut: 0.65 });
+      if (x.over) { // (to the other side: round both ways)
+        const round = Math.abs(Math.abs(((x.over.to - x.over.from + 5 * Math.PI) % TURN) - Math.PI) - Math.PI) < 0.3;
+        put(lane, round ? 'runners' : 'beam-arch', x.t, x.t + x.d, { size: 0.25, bright: soft ? 0.5 : 0.8, trail: 0.6, colour: mix(own, 'bc'), ...(round ? { rot: x.over.from, anim: { size: line(0.35, 2) } } : { ...swishTo(x.over.from, x.over.to), fadeOut: 0.3 }) });
+        return;
+      }
+      playNote(lane, x.t, Math.min(shut - x.t, clamp(until - x.t, 0.35, x.p % 2 ? 2.2 : 1.5)), x, mix(own, [['cb', 'dc'], ['db', 'ca']][x.p % 2][i % 2]), clamp(0.6 + 0.4 * x.v, 0.5, 1));
     });
   }
 
   // ------------------------------------------------------------- build
-  /** One star, faster and faster, more and more of it, pulled into a point. */
+  /** One star, faster and faster, more and more of it and of its colours, pulled into a point on top. */
   function build({ sec, set, look, at, end, dropNext }) {
     const n = sec.bar1 - sec.bar0, t0 = at(sec.bar0), tail = n >= 8 ? 2 : 1, tg = at(sec.bar1 - tail), d = tg - t0, dir = pick([1, -1]);
-    const layers = [['beam-star', 1, 0.5, 'a', 0], ['clover', 2, 0, 'b', 0.35], ['propeller', 2, 0, 'a', 0.6], ['beam-star', 1, 1, 'd', 0.78]];
+    const layers = [['beam-star', 1, 0.5, 'ab', 0], ['clover', 2, 0, 'bc', 0.35], ['columns', 1, 2, 'acbd', 0.6], ['beam-star', 1, 1, 'dc', 0.78]];
     layers.slice(0, voices).forEach(([pattern, size, flow, k, enters], i) => {
-      const from = t0 + d * enters, way = i % 2 ? -dir : dir, turns = way * clamp(((tg - from) / an.barLen) * 0.14, 0.12, 0.95);
-      if (tg - from > 0.4) put(v(i), pattern, from, tg, { size, flow, colour: one(set, k), fadeIn: Math.min(0.4, 1.2 / (tg - from)), anim: { rotZ: line(0, turns * TURN, 'in'), brightness: line((i ? 0.3 : 0.32) * look.bright, 0.62 + 0.3 * enters, 'in') } });
+      const from = t0 + d * enters, way = i % 2 ? -dir : dir, turns = pattern === 'columns' ? 0 : way * clamp(((tg - from) / an.barLen) * 0.14, 0.12, 0.95);
+      if (tg - from > 0.4) put(v(i), pattern, from, tg, { size, flow, trail: 0.4, colour: mix(set, k, 1), fadeIn: Math.min(0.4, 1.2 / (tg - from)), anim: { rotZ: line(0, turns * TURN, 'in'), brightness: line((i ? 0.3 : 0.32) * look.bright, 0.62 + 0.3 * enters, 'in') } });
       // the last bars: closing, and before a real drop cut up by the snare roll
-      put(v(i), i % 2 ? 'clover' : 'hourglass', tg, end, { colour: one(set, i % 2 ? 'b' : 'a'), moves: dropNext ? { strobe: { amount: s.intensity === 'calm' ? 0.6 : 1, every: 0.25 } } : null, anim: { size: line(2, 0.02, 'in'), rotZ: line(0, way * 0.5 * TURN, 'in'), brightness: line(0.7, 1) } });
+      put(v(i), i === 1 ? 'runners' : i % 2 ? 'wings' : 'beam-arch', tg, end, { trail: 0.4, colour: mix(set, ['ab', 'bc', 'da', 'cd'][i]), moves: dropNext ? { strobe: { amount: s.intensity === 'calm' ? 0.6 : 1, every: 0.25 } } : null, anim: { size: line(2, 0.02, 'in'), rotZ: line(way * 0.5 * TURN, 0, 'out'), brightness: line(0.7, 1) } });
     });
   }
 
@@ -337,16 +417,16 @@ export function burstShow(an, { s, rand, dice, style, colours, voices = 4, right
   /** Up and down open into a star, the star starts to turn, faster and faster, and closes again. */
   function ending({ sec, set, look, at, end }) {
     const t0 = at(sec.bar0), dir = pick([1, -1]), shut = clamp(1 - (an.barLen * 1.5) / (end - t0), 0.6, 0.95);
-    [['hourglass', 'b', 0, 0.75], ['propeller', 'a', 0.5, 0.5]].slice(0, voices).forEach(([pattern, k, late, bright], i) => {
+    [['hourglass', 'bd', 0, 0.75], ['propeller', 'abc', 0.5, 0.5]].slice(0, voices).forEach(([pattern, k, late, bright], i) => {
       const from = t0 + late * Math.min(6, (end - t0) * 0.3);
-      put(v(i), pattern, from, end, { colour: one(set, k), fadeIn: 0.02, fadeOut: 0.12, anim: { size: { ease: 'smooth', keys: [{ t: 0, v: 0.2 }, { t: 0.18, v: 2 }, { t: r3(shut), v: 2 }, { t: 1, v: 0.1 }] }, rotZ: line(0, (i ? -1 : 1) * dir * 0.8 * TURN, 'in'), brightness: line(bright * look.bright, bright * look.bright * 0.8) } });
+      put(v(i), pattern, from, end, { trail: 0.6, colour: mix(set, k), fadeIn: 0.02, fadeOut: 0.12, anim: { size: { ease: 'smooth', keys: [{ t: 0, v: 0.2 }, { t: 0.18, v: 2 }, { t: r3(shut), v: 2 }, { t: 1, v: 0.1 }] }, rotZ: line(0, (i ? -1 : 1) * dir * 0.8 * TURN, 'in'), brightness: line(bright * look.bright, bright * look.bright * 0.8) } });
     });
   }
 
   // ------------------------------------------------------------- drop
   /** The riff, hit by hit, and black in between. */
   function drop({ sec, set, at, end, prev, isLast }) {
-    const R = riffOf(sec), beats = R.loop * meter, M = moments(R, { meter, barLen: an.barLen, intensity: s.intensity }), { plan } = M, once = () => path(M, { beats, beatOf: R.beatOf, beatLen, pick });
+    const R = riffOf(sec), beats = R.loop * meter, M = moments(R, { meter, barLen: an.barLen, intensity: s.intensity }), { plan } = M, bags = gestureBags(pick), once = () => path(M, { beats, beatOf: R.beatOf, beatLen, pick, bags });
     // The same moment always does the same — but a riff of one bar four times over is a
     // loop, not music: the second time round ends differently, the fourth is an answer of
     // its own. And after eight bars it starts from new ideas.
@@ -355,7 +435,7 @@ export function burstShow(an, { s, rand, dice, style, colours, voices = 4, right
       return Array.from({ length: cycle }, (_, c) => (c % 2 ? base.map((r, i) => (c === 1 && R.beatOf(plan[i]) < beats / 2 ? r : other[c][i])) : base));
     });
     const all = plan.flatMap((h, i) => R.times(h).map((x) => ({ ...x, i }))).sort((x, y) => x.t - y.t);
-    const first = at(sec.bar0), opens = prev?.kind !== 'drop', kind = Math.floor(luck() * 3);
+    const first = at(sec.bar0), opens = prev?.kind !== 'drop', kind = Math.floor(luck() * STARS.length);
     if (opens) star(first, Math.min(beatLen * 2, 1.4), set, kind, true);
     const free = opens ? first + Math.min(beatLen * 1.6, 1.1) : first;
     // the song ends on a hit: that one gets everything, and all the time that is left
@@ -367,9 +447,16 @@ export function burstShow(an, { s, rand, dice, style, colours, voices = 4, right
       const room = Math.max(0.08, Math.min(end, all[k + 1]?.t ?? end) - x.t);
       if (x.t < free - 0.05 || x.t > end - 0.08) return;
       const look = turned ? swapped(set) : set; // every other phrase the colours change places, and left and right
-      if (r.gesture === 'star' && r.loud) { star(x.t, Math.min(room * 0.98, beatLen * 1.1, 0.75), look, kind + phrase); return; }
-      const how = r.gesture === 'star' ? { from: turned ? DOWN : UP, to: 0, side: 0 } : { from: turned ? -r.from : r.from, to: turned ? -r.to : r.to, side: r.side };
-      GESTURES[r.gesture === 'star' ? 'fan' : r.gesture](x.t, Math.min(room, beatLen * 2.2), { ...how, set: look });
+      // (two kinds of star take turns, others after four bars)
+      if (r.gesture === 'star' && r.loud) { star(x.t, Math.min(room * 0.98, beatLen * 1.1, 0.75), look, kind + phrase + 2 * (M.snares.indexOf(plan[x.i]) % 2)); return; }
+      const how = r.gesture === 'star' ? { from: turned ? DOWN : UP, to: 0, dir: 1, side: 0 } : { from: turned ? -r.from : r.from, to: turned ? -r.to : r.to, dir: turned ? -r.dir : r.dir, side: r.side };
+      GESTURES[r.gesture === 'star' ? 'bow' : r.gesture](x.t, Math.min(room, beatLen * 2.2), { ...how, set: look });
+      // another laser at the same time, in other colours: a row on the far side, or a streak across
+      if (r.mate && voices > 2 && s.intensity !== 'calm') {
+        const mate = other(how.side, k % 2), far = { ...how, side: mate, from: opposite(how.from), set: { ...look, b: look.d, c: look.a, d: look.b } };
+        GESTURES[r.mate === 'under' ? 'row' : 'swoosh'](x.t, Math.min(room, beatLen), far);
+        return;
+      }
       // a long note gets its echo: a swish on the off-beat after it
       if (room > beatLen * 0.9 && s.intensity !== 'calm' && voices > 1) GESTURES.swish(x.t + room / 2, room / 2, { from: how.from, to: how.from + (k % 2 ? 1 : -1) * 0.7 * Math.PI, side: other(how.side, k % 2), set: look });
     });
@@ -427,7 +514,7 @@ export function burstShow(an, { s, rand, dice, style, colours, voices = 4, right
   const partAt = (t) => { const i = secs.findIndex((x) => t >= x.t - 0.05 && t < x.end - 0.05); return i < 0 ? null : { sec: secs[i], set: colours(i) }; };
   const followed = { sweeps: 0, sides: 0 };
   if (s.sweeps) for (const w of an.sweeps || []) {
-    // two arms that rise with the sound until they meet, or part and sink with it (where sweeps come thick and fast it is the tune that goes up and down)
+    // two streaks that climb with the sound until they meet, or part and sink with it (where sweeps come thick and fast it is the tune that goes up and down)
     const d = w.t1 - w.t0, p = partAt(w.t0);
     if (!p || d < 0.8 || p.sec.kind === 'drop' || p.sec.kind === 'build' || p.sec.energy < SILENCE) continue;
     const many = an.sweeps.filter((x) => x.t0 >= p.sec.t && x.t0 < p.sec.end).length, whole = Math.min(w.t1, p.sec.end) - w.t0;
@@ -435,8 +522,8 @@ export function burstShow(an, { s, rand, dice, style, colours, voices = 4, right
     // on the track with the most time for it: it may end a little early, when the next throw comes
     const [lane, room] = [3, 2, 1, 0].map((k) => [v(k), idleFor(v(k), w.t0)]).reduce((x, y) => (Math.min(y[1], whole) > Math.min(x[1], whole) ? y : x)), t1 = w.t0 + Math.min(whole, room);
     if (t1 - w.t0 < Math.max(0.8, 0.6 * whole)) continue;
-    const far = Math.PI * clamp(w.span / 1.4, 0.4, 1);
-    put(lane, 'beam-arch', w.t0, t1, { size: 0.32, bright: 0.85, colour: one(p.set, 'b'), fadeIn: 0.12, fadeOut: 0.2, anim: { rotZ: w.dir > 0 ? line(far, 0, 'smooth') : line(0, far, 'smooth') } });
+    const far = 2 * clamp(w.span / 1.4, 0.4, 1);
+    put(lane, 'runners', w.t0, t1, { bright: 0.9, trail: 0.7, colour: mix(p.set, 'bc'), fadeIn: 0.12, fadeOut: 0.2, anim: { size: w.dir > 0 ? line(far, 0, 'smooth') : line(0, far, 'smooth') } });
     followed.sweeps++;
   }
   if (s.stereo && voices > 2) for (const w of an.sides || []) {
@@ -445,7 +532,7 @@ export function burstShow(an, { s, rand, dice, style, colours, voices = 4, right
     if (!p || p.sec.energy < SILENCE) continue;
     const lane = idle([0, 1], w.t0, t1) ?? interrupt([1, 0], w.t0, t1);
     if (!lane) continue;
-    put(lane, 'wings', w.t0, t1, { size: 0.6, rot: (w.side === 'R' ? 1 : -1) * right * SIDE, moves: burst, colour: cools(p.set, 'd', 'a'), fadeOut: 0.6 });
+    put(lane, 'wings', w.t0, t1, { size: 0.6, rot: (w.side === 'R' ? 1 : -1) * right * SIDE, trail: 0.5, moves: burst, colour: mix(p.set, 'db'), fadeOut: 0.6 });
     followed.sides++;
   }
 

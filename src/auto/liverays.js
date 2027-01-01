@@ -15,7 +15,7 @@
 // Its clips are ordinary ones, with their colours worked out, on the four tracks of
 // core/rigs.js RAY_GROUPS; they begin and end in `clock` time. Pure logic, Node-testable.
 
-import { hands, choose, moments, path, WAYS, DENSITY } from './burst.js';
+import { hands, choose, moments, path, gestureBags, WAYS, DENSITY } from './burst.js';
 
 const SLOTS = 16;          // sixteenths of a bar
 const CLEAR = 0.42;        // how surely the strongest moments must come back before it counts on them
@@ -74,7 +74,8 @@ export class RiffEar {
   }
 }
 
-const BEDS = [['beam-star', 1], ['clover', 1.5], ['beam-star', 1], ['hourglass', 1.9], ['beam-star', 1], ['propeller', 1.7]];
+// what a verse lies on, one after the other: [pattern, size, flow of its own (none: it is turned)]
+const BEDS = [['carousel', 1, 1], ['beam-star', 1], ['ellipses', 0.8, 1], ['clover', 1.5], ['infinity', 1, 1], ['propeller', 1.7], ['helix', 1, 0.5], ['hourglass', 1.9]];
 
 export class LiveRays {
   /** rand: chance (director.js rng). */
@@ -90,6 +91,7 @@ export class LiveRays {
     this._bars = 0;     // bars since it was last like this
     this._bar = null;
     this._phrase = null;
+    this._bags = gestureBags((list) => list[Math.floor(this.rand() * list.length)]);
   }
 
   /**
@@ -102,12 +104,12 @@ export class LiveRays {
     const heard = bands ? this.ear.hear(bands, beat, dt) : null, t = clock, pick = (list) => list[Math.floor(this.rand() * list.length)];
     const [a, b, c, d] = colours, set = { a, b, c, d }, half = { a: b, b: a, c, d };
     const put = (lane, pattern, t0, t1, o) => {
-      const from = o.colour.from, len = Math.max(0.07, t1 - t0);
+      const len = Math.max(0.07, t1 - t0);
       this.voice[+lane[1]] = { id: `auto-${lane}`, kind: 'laser', pattern, start: t0, duration: len, lane: -1, track: null, colorRef: null, moves: o.moves || {}, ...(o.fadeIn ? { fadeIn: o.fadeIn * len } : {}), ...(o.fadeOut ? { fadeOut: o.fadeOut * len } : {}),
-        params: { size: o.size ?? 1, rotX: 0, rotY: 0, rotZ: o.rot ?? 0, posX: 0, posY: 0, color: from, brightness: o.bright ?? 1, points: 1, scan: 1, flow: o.flow ?? 0 },
-        anim: { ...o.anim, ...(o.colour.to ? { color: { ease: 'out', keys: [{ t: 0, v: from }, { t: 1, v: o.colour.to }] } } : {}) } };
+        params: { size: o.size ?? 1, rotX: 0, rotY: 0, rotZ: o.rot ?? 0, posX: 0, posY: 0, color: o.colour[0], brightness: o.bright ?? 1, trail: o.trail ?? 0, points: 1, scan: 1, flow: o.flow ?? 0 },
+        mix: { colors: o.colour }, anim: o.anim || {} };
     };
-    const { star, GESTURES } = hands({ put, one: (s, k) => ({ from: s[k] }), cools: (s, x, y) => ({ from: s[x], to: s[y] }), voices, beatLen });
+    const mix = (s, keys) => [...keys].map((k) => s[k]), { star, GESTURES, play } = hands({ put, mix, voices, beatLen });
     const last = this._beat ?? beat, bar = Math.floor(beat / 4);
     this._beat = beat;
 
@@ -116,17 +118,17 @@ export class LiveRays {
       const more = tier === 2 && this._tier >= 0;
       this._tier = tier; this._bars = 0; this._phrase = null; this._plan = null;
       if (tier === 2) this.voice = [null, null, null, null];
-      if (more) { star(t, Math.min(beatLen * 2, 1.4), set, Math.floor(this.rand() * 3), true); this._last = t + beatLen; }
+      if (more) { star(t, Math.min(beatLen * 2, 1.4), set, 0, true); this._last = t + beatLen; }
     }
     if (bar !== this._bar) { if (this._bar != null) this._bars++; this._bar = bar; this._plan = null; }
 
     // ---- the bed: two stars against each other, or one shape melting into the next every other bar
     const phrase = Math.floor(this._bars / (tier ? 2 : 8));
     if (tier < 2 && phrase !== this._phrase) {
-      const first = this._phrase == null, long = beatLen * (tier ? 8 : 32), melt = Math.min(tier ? 0.9 : 3, long / 4), k = phrase % 2, [pattern, size] = tier ? BEDS[phrase % BEDS.length] : ['beam-star', 1];
+      const first = this._phrase == null, long = beatLen * (tier ? 8 : 32), melt = Math.min(tier ? 0.9 : 3, long / 4), k = phrase % 2, [pattern, size, slow] = tier ? BEDS[phrase % BEDS.length] : k ? ['carousel', 1, 1] : ['beam-star', 1];
       this._phrase = phrase;
-      put(`v${k}`, pattern, t, t + long + melt, { size, flow: k ? 0.25 : 0.5, bright: tier ? 0.4 : 0.3, moves: { spin: { amount: 1, every: 32, dir: k ? -1 : 1 } }, colour: { from: k ? b : a }, fadeIn: (first ? 0.6 : melt) / (long + melt), fadeOut: melt / (long + melt) });
-      if (!tier && voices > 1 && first) put(`v${1 - k}`, 'propeller', t, t + long + melt, { size: 0.28, bright: 0.4, moves: { spin: { amount: 1, every: 16, dir: -1 } }, colour: { from: b }, fadeIn: 0.1, fadeOut: 0.2 });
+      put(`v${k}`, pattern, t, t + long + melt, { size, flow: slow ?? 0.5, bright: tier ? 0.42 : 0.34, trail: 0.6, moves: slow ? {} : { spin: { amount: 1, every: 32, dir: k ? -1 : 1 } }, colour: mix(set, k ? 'bd' : 'ab'), fadeIn: (first ? 0.6 : melt) / (long + melt), fadeOut: melt / (long + melt) });
+      if (!tier && voices > 1 && first) put(`v${1 - k}`, 'propeller', t, t + long + melt, { size: 0.28, bright: 0.4, trail: 0.6, moves: { spin: { amount: 1, every: 16, dir: -1 } }, colour: mix(set, 'ac'), fadeIn: 0.1, fadeOut: 0.2 });
     }
 
     // ---- what the riff asks for in this bar
@@ -136,7 +138,7 @@ export class LiveRays {
       if (tier === 2) {
         const M = moments(R, { barLen: beatLen * 4, intensity });
         // the same moments get the same gestures for four bars (what the riff has gained since then: something new)
-        const way = path(M, { beats: 4, beatOf: R.beatOf, beatLen, pick }), was = new4 ? new Map() : this._steps;
+        const way = path(M, { beats: 4, beatOf: R.beatOf, beatLen, pick, bags: this._bags }), was = new4 ? new Map() : this._steps;
         this._steps = new Map(M.plan.map((h, i) => [h.slot, was.get(h.slot)?.gesture === 'star' === (way[i].gesture === 'star') && was.has(h.slot) ? was.get(h.slot) : way[i]]));
         this._plan = M.plan;
       } else this._plan = choose(known, R.beatOf, tier ? 0.6 : 3.5, tier ? Math.max(1, Math.round(3.2 * density)) : this._bars % 2 ? 0 : 1, 4);
@@ -150,18 +152,19 @@ export class LiveRays {
     for (const h of due) {
       const next = known && this._plan.length ? this._plan.map((x) => (x.slot - h.slot + 48) % 48 || 48).reduce((x, y) => Math.min(x, y)) / 12 : tier === 2 ? 1 : 2, room = next * beatLen, side = 2 + (this._turn++ % 2);
       const phrase4 = Math.floor(this._bars / 2) % 4, turned = Math.floor(this._bars / 4) % 2 === 1, look = turned ? half : set;
-      if (tier === 0) GESTURES.wings(t, 3.2, { set: { ...set, a: b }, side, from: this._turn % 2 ? 0 : Math.PI });
+      if (tier === 0) play(`v${side}`, t, 3.2, { rot: this._turn % 2 ? 0 : Math.PI, size: this._turn % 3 ? 0.8 : 1.6, pattern: this._turn % 3 ? 'wings' : 'runners', trail: 0.7 }, mix(set, this._turn % 2 ? 'db' : 'ba'), 0.85);
       else if (tier === 1) {
         // the melody: up, from below, up, to the sides; then a hand that passes over it; …
         const n = Math.max(1, this._plan?.length || 3) * 2, i = this._bars % 2 ? Math.floor(n / 2) + (this._plan?.indexOf(h) ?? 0) : Math.max(0, this._plan?.indexOf(h) ?? 0);
         const w = WAYS[Math.floor(this._bars / 8) % WAYS.length](phrase4, i, n), len = clamp(room * 2, 0.6, phrase4 % 2 ? 2.2 : 1.5);
-        put(`v${side}`, w.pattern || 'wings', t, t + len, { size: w.size, rot: w.rot, moves: { burst: { amount: 1 } }, colour: { from: c, to: phrase4 % 2 ? b : a }, fadeOut: 0.65 });
+        play(`v${side}`, t, len, w, mix(set, [['cb', 'dc'], ['db', 'ca']][phrase4 % 2][this._turn % 2]), 1);
       } else if (t >= this._last - 0.05 || h.kind === 'snare') {
         const step = h.loose ? null : this._steps?.get(h.slot), flip = (x) => (turned ? -x : x);
-        if (step ? step.gesture === 'star' && step.loud : h.kind === 'snare' && t - this._star > beatLen * 0.9) star(t, Math.min(room * 0.98, beatLen * 1.1, 0.75), look, Math.floor(this._bars / 4));
+        if (step ? step.gesture === 'star' && step.loud : h.kind === 'snare' && t - this._star > beatLen * 0.9) star(t, Math.min(room * 0.98, beatLen * 1.1, 0.75), look, Math.floor(this._bars / 4) + 2 * (h.slot > 24 ? 1 : 0));
         else {
-          const g = step && step.gesture !== 'star' ? step : { gesture: h.kind === 'kick' ? 'wings' : 'fan', from: this._turn % 4 < 2 ? 0 : Math.PI, to: 0, side };
-          GESTURES[g.gesture](t, Math.min(room, beatLen * 2.2), { set: look, side: g.side, from: flip(g.from), to: flip(g.to) });
+          const g = step && step.gesture !== 'star' ? step : { gesture: h.kind === 'kick' ? 'bow' : 'swoosh', from: this._turn % 4 < 2 ? 0 : Math.PI, to: 0, dir: this._turn % 2 ? 1 : -1, side };
+          GESTURES[g.gesture](t, Math.min(room, beatLen * 2.2), { set: look, side: g.side, from: flip(g.from), to: flip(g.to), dir: flip(g.dir) });
+          if (g.mate && voices > 2 && intensity !== 'calm') GESTURES[g.mate === 'under' ? 'row' : 'swoosh'](t, Math.min(room, beatLen), { set: { ...look, b: look.d, c: look.a, d: look.b }, side: this._turn % 2, from: g.from > 0.01 ? g.from - Math.PI : g.from + Math.PI, to: 0, dir: g.dir });
         }
         if (h.kind === 'snare') this._star = t;
       }

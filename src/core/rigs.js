@@ -10,7 +10,15 @@
 // middle, two right, one above the other: so up to four pictures can overlap, and
 // what the outer ones draw is the same on both sides.
 //
+// Both come in two heights. At eye height, or looking down from above, light goes among
+// the people: what the show in the room looks best with, and what a real laser may only do
+// with very little of it. Or above people: the lasers hang over three metres high and throw
+// their light flat and wide over the heads: pictures are half as high as they are wide, and
+// the lowest light of each leaves the laser level.
+//
 // Pure data from the room's size; Node-testable.
+
+import { TILT } from '../laser/galvo.js';
 
 export const LASER_COUNTS = [1, 2, 3, 4, 6];
 
@@ -26,32 +34,51 @@ const INWARD = 0.3; // radians the outermost ones turn towards the middle
 
 const r2 = (v) => Math.round(v * 100) / 100;
 
-/** The projectors of a ready-made rig, left to right: [{ pos: [x, y, z], rot: [x, y, z], flip }]. room: { width, depth, height }. */
-export function laserSpots(n, room) {
+const LEVEL = -0.32;             // a laser looks down a little from its mount (LaserProjector.js): turned up this far it looks straight ahead
+const FLAT = 0.5;                // above people a picture is so high for its width…
+const UP = Math.atan(FLAT * TILT) + 0.005; // …and turned up this much further, its lower edge is level
+const OVER = 3.1;                // metres: as high as lasers hang that shine above people, at least
+/** Turned sideways by `yaw`, then up or down by `pitch` (the horizon stays level), as the angles a fixture is saved with. */
+function aimed(yaw, pitch) {
+  const sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch);
+  return [Math.atan2(sp, cy * cp), Math.asin(sy * cp), Math.atan2(-sy * sp, cy)].map((v) => Math.round(v * 1e4) / 1e4);
+}
+
+/** The projectors of a ready-made rig, left to right: [{ pos: [x, y, z], rot: [x, y, z], flip, tall }]. room: { width, depth, height }. */
+export function laserSpots(n, room, above = false) {
   return (SPOTS[n] || SPOTS[3]).map(([x, y]) => ({
-    pos: [r2(x * room.width * 0.5), r2(y * room.height), r2(-room.depth * 0.5 + 1.5)],
-    rot: [0, r2(-x * INWARD), 0],
-    flip: x > 0,
+    pos: [r2(x * room.width * 0.5), r2(above ? Math.max(0.5, Math.min(room.height - 0.4, OVER + y * 0.4)) : y * room.height), r2(-room.depth * 0.5 + 1.5)],
+    rot: above ? aimed(-x * INWARD, LEVEL - UP) : [0, r2(-x * INWARD), 0],
+    flip: x > 0, tall: above ? FLAT : 1,
   }));
 }
 
 const APART = 0.42, EYES = 1.7;  // metres between the columns; how high
-const LEVEL = -0.32;             // a laser looks down a little from its mount (LaserProjector.js): turned up this far it looks straight ahead
-/** Six lasers in the middle, as laserSpots gives them: the lower and the upper one of each column, left to right. */
-export function middleSpots(room) {
-  const y = Math.min(EYES, room.height * 0.45), z = r2(-room.depth * 0.5 + 1.5);
-  return [-1, 0, 1].flatMap((x) => [0, 0.24].map((up) => ({ pos: [r2(x * APART), r2(y + up), z], rot: [LEVEL, 0, 0], flip: x > 0 })));
+const MEET = 5;                  // so many metres in front of them the outer ones look at the same point as the middle ones: there their figures lie on top of each other
+// where they stand in the middle: [column, lower or upper]. (Fewer of them: first the two in the middle column, which draw on their own.)
+const COLUMNS = { 1: [[0, 0]], 2: [[0, 0], [0, 1]], 3: [[-1, 0], [0, 0], [1, 0]], 4: [[-1, 0], [0, 0], [0, 1], [1, 0]], 6: [[-1, 0], [-1, 1], [0, 0], [0, 1], [1, 0], [1, 1]] };
+/**
+ * Lasers in the middle, as laserSpots gives them: column by column, left to right, the
+ * lower one first. Every one looks straight at you, or (above) over you.
+ */
+export function middleSpots(room, { n = 6, above = false } = {}) {
+  const y = above ? Math.max(0.5, Math.min(room.height - 0.5, OVER)) : Math.min(EYES, room.height * 0.45), z = r2(-room.depth * 0.5 + 1.5);
+  return (COLUMNS[n] || COLUMNS[6]).map(([x, up]) => {
+    const yaw = -Math.atan((x * APART) / MEET);
+    return { pos: [r2(x * APART), r2(y + up * 0.24), z], rot: above ? aimed(yaw, LEVEL - UP) : [LEVEL, r2(yaw), 0], flip: x > 0, tall: above ? FLAT : 1 };
+  });
 }
 
 /**
  * Do these projectors stand together in the middle, looking the same way? Then the point
- * between them, else null. lasers: [{ pos, rot }]
+ * between them and whether they look up over people: { at, above }, else null.
+ * lasers: [{ pos, rot }]
  */
 export function middleOf(lasers) {
-  if (lasers.length < 3) return null;
-  const c = [0, 1, 2].map((i) => lasers.reduce((s, l) => s + l.pos[i], 0) / lasers.length);
-  const near = lasers.every((l) => Math.hypot(...l.pos.map((v, i) => v - c[i])) < 0.9 && Math.abs(l.rot[0] - LEVEL) < 0.35 && Math.abs(l.rot[1]) < 0.4);
-  return near ? c : null;
+  if (!lasers.length) return null;
+  const at = [0, 1, 2].map((i) => lasers.reduce((s, l) => s + l.pos[i], 0) / lasers.length), above = lasers[0].rot[0] < LEVEL - UP / 2, pitch = above ? LEVEL - UP : LEVEL;
+  const near = lasers.every((l) => Math.hypot(...l.pos.map((v, i) => v - at[i])) < 0.9 && Math.abs(l.rot[0] - pitch) < (lasers.length < 3 ? 0.09 : 0.18) && Math.abs(l.rot[1]) < 0.4);
+  return near && Math.abs(at[0]) < 2 ? { at, above } : null;
 }
 
 /**
@@ -96,10 +123,15 @@ export function stageSides(xs) {
   return { lanes, apart, sides: lanes.includes(0) && lanes.includes(1), middle: !xs.length || lanes.includes(-1) };
 }
 
-const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 0.02);
-const stands = (lasers, want) => lasers.length === want.length && want.every((w) => lasers.some((l) => near(l.pos, w.pos) && near(l.rot, w.rot)));
-/** Which ready-made rig these lasers stand like: how many (across the stage), 'middle', or null. lasers: { pos, rot }. */
+const near = (a, b, far = 0.02) => a.every((v, i) => Math.abs(v - b[i]) < far);
+const stands = (lasers, want, turned) => lasers.length === want.length && want.every((w) => lasers.some((l) => near(l.pos, w.pos) && near(l.rot, w.rot, turned)));
+/** Which ready-made rig these lasers stand like: { n, middle, above }, or null for one of your own. lasers: { pos, rot }. */
 export function matchSpots(lasers, room) {
-  if (stands(lasers, middleSpots(room))) return 'middle';
-  return SPOTS[lasers.length] && stands(lasers, laserSpots(lasers.length, room)) ? lasers.length : null;
+  const n = lasers.length;
+  if (!LASER_COUNTS.includes(n)) return null;
+  for (const above of [false, true]) {
+    if (stands(lasers, middleSpots(room, { n, above }), 0.1)) return { n, middle: true, above }; // (in the test builds of v0.19 they looked straight ahead)
+    if (stands(lasers, laserSpots(n, room, above))) return { n, middle: false, above };
+  }
+  return null;
 }

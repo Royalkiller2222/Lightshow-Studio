@@ -99,6 +99,7 @@ function serializeFixtures(patch) {
       mirror: fx.mirror && idx.has(fx.mirror) ? idx.get(fx.mirror) : null,
       // laser projector output (only when changed from the defaults)
       laser: fx.laserOut && !isDefaultOutput(fx.laserOut) ? { ...fx.laserOut } : undefined,
+      channels: fx.own ?? undefined, // the channels of the real light, where somebody has said them
     };
   });
 }

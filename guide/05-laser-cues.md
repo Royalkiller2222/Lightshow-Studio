@@ -16,6 +16,7 @@ sorted into groups; point at one to see it move.
 | --- | --- |
 | **Beams & sheets** | Single beams, fans, rings and walls of beams, and flat sheets of light over the crowd |
 | **Rays from the middle** | Beams from one point in every direction: arches, wings, stars. **Size** opens and closes them. Made for lasers close together in front of you |
+| **Figures of beams** | Bows, rings, loops, columns, a frame, an eye: figures of single beams that run, turn and open. On a wall you see what they draw (the **Wall** view) |
 | **Shapes** | Cones and tunnels to look into, squares, stars, hearts |
 | **Waves & curves** | Sheets that roll and curl |
 | **Graphics & text** | Grids, lines, dots and **Text** (type the words in the clip) |
@@ -33,6 +34,8 @@ Click a colour, or the last box for any colour you like. The menu above
 offers more:
 
 - **One colour**: the clip's own.
+- **Several at once**: a mixture. The beams of the pattern share the colours you
+  tick, and with **Move on** the colours walk from beam to beam with the music.
 - **From a palette**: one colour out of a palette, a short list of colours that
   belong together. Change the palette (**Edit palette**) and every clip that
   uses it changes along, so you can recolour a whole show in one place.
@@ -65,6 +68,9 @@ Each one has a slider for **how much** and a menu for **how often**: every
 beat, every bar and so on. They count along with the song, so they stay on the
 beat wherever you move the clip. **Burst** and **Swish** happen once, when the
 clip starts: put a clip on a drum hit or a note, and the light jumps with it.
+
+**Trail**, under the moves, is how long everything that moves leaves its way
+behind it, fading, like a light you wave in the dark.
 
 ## Size and place
 
@@ -114,4 +120,6 @@ breaks its lines up into dashes.
 The picture at the bottom right of the 3D view shows what a projector draws, flat, as it
 would look on a wall. Choose the projector in its menu.
 
-> Laser clips are drawn on the screen only. They aren't sent to real lasers yet.
+> The picture shows what one laser projector can really draw: one beam makes all of
+> it, so the more there is in it, the less light each part gets. A
+> [real laser](real-lasers.md) draws the same.

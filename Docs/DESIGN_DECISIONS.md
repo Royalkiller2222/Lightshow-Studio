@@ -75,7 +75,8 @@ as a **clip**: see "One word for each thing".)
 ### Shutdown: clear the tick before closing sockets (+ guarded sends)
 - **Decision:** `window-all-closed` stops the output tick **before**
   `artnetOut.close()`. Senders set `ready=false` in `close()` and wrap
-  `socket.send` in try/catch.
+  `socket.send` in try/catch. In between, every universe is sent once more, dark (v0.19.0):
+  a node holds what it got last, and lights that stay on after the app has gone look broken.
 - **Why:** The 40 Hz tick was firing once more after the dgram socket closed →
   `ERR_SOCKET_DGRAM_NOT_RUNNING` → an Electron error dialog on exit (reported by
   the user). Three layers of defense so it can't recur.
@@ -88,8 +89,9 @@ as a **clip**: see "One word for each thing".)
 ### FixtureProfile: channel layout is data, not code
 - **Decision:** `FixtureProfile` is `{ name, channels:[{name, offset, bits}] }`.
   Fixtures resolve `attr('Dimmer')` etc. through it; the base `Fixture` exposes
-  `attr/attr01/attr16`.
+  `attr/attr01`.
 - **Why:** See UniverseHub above — one source of channel truth, GDTF-ready.
+- **A light can have the channel list of a real one** (v0.19.0): see "Real lights".
 - **Don't undo:** This is the seam GDTF import plugs into. Keep it.
 
 ### Fixture type registry (`registry.js`)
@@ -315,9 +317,9 @@ as a **clip**: see "One word for each thing".)
 - **Don't undo:** Fixture cues stay for hybrid shows. The laser system is the
   strategic focus; build toward BEYOND, don't collapse the two cue kinds together
   prematurely.
-- **Laser cues are visual-only.** Nothing writes laser cues to DMX or ILDA yet;
-  the `LaserProjector` *fixture* is a separate DMX-driven model. Bridging the two
-  (laser cue → DMX laser channels, or real ILDA/galvo output) is open.
+- **Real lasers draw laser cues** since v0.19.0 (see "Real lasers"). The `LaserProjector`
+  fixture's DMX channels drive something else, a ring of beams straight down, for lasers
+  that only know DMX; a connected laser doesn't draw that.
 
 ### Laser light: planes and rays from one frame, not lines (v0.19.0)
 - **Decision:** `laser/frame.js` turns a pattern + its values into one frame of plain
@@ -345,6 +347,21 @@ as a **clip**: see "One word for each thing".)
 - **Don't undo:** the picture must stay finite: limits `MAX_SEGS` / `MAX_DOTS`, and the
   shaders clamp what goes into the HDR buffer, or one pixel floods the bloom.
 
+### The room shows what a 30K scanner can draw (v0.19.0)
+- **Asked for by the user:** *"Make sure this is all realistic to real life, I want to go from
+  this program to plugging in real devices and it should be 1 to 1."*
+- **Decision:** `laser/galvo.js` knows what mirrors can do (the price of a ray, a line, a
+  corner, a jump, in points at 30,000 a second), and `buildFrame` adds up what a picture
+  costs. All its light is shared: `f.thin = √(FULL / cost)`, between 0.42 and 1.4. Trails
+  only get what is left at 30 pictures a second. So a single beam is strong, a full picture
+  is paler, and nothing is on the screen that one real beam couldn't draw.
+- **Why share the light:** each part used to have its own brightness, whatever else was
+  there. That is the one thing everybody who owns a laser notices: with forty beams each of
+  them is weak. The square root is a compromise: real light would go down linearly, but an
+  eye and a screen don't judge it so.
+- **Checked in `test/real.test.mjs`:** every pattern is drawn at least 24 times a second, all of
+  it is drawn, and nothing that isn't in it.
+
 ### Our own bloom (v0.19.0)
 - **Decision:** `viz/Bloom.js` (a "dual filter" bloom + a finishing pass) replaces
   three's `UnrealBloomPass` + `OutputPass`.
@@ -368,6 +385,12 @@ as a **clip**: see "One word for each thing".)
   the analyser, which only knows what is coming out of the speakers right now.
 - **At most one of a kind, at most two at a time** is what Auto writes: with three,
   nobody can say what a clip is doing.
+- **A trail is the clip a moment earlier** (`params.trail`, v0.19.0): `buildFrame` is given the
+  same clip at a few instants in the past (`opts.past`) and draws those fainter and fainter. So
+  it works for everything that moves, whatever moves it, and stays a pure function of time.
+- **A mixture of colours** (`colorRef.mode: 'mix'`, `of`: which colours of the palette): the
+  parts of a figure take turns with them. Asked for by the user: *"mixtures of lights instead
+  of single light colors"*. Auto mixes two to four in nearly every gesture.
 - **Keyframes stay, in Pro,** for what no move can do.
 - **Old shows stand still:** a file without `flow` opens with 0, or v0.18 shows would
   start to move by themselves.
@@ -565,6 +588,11 @@ listening; the rules below are the current ones.
      ended in, beds melt, and between two phrases the light swings over to where the next
      one begins.
   4. *Black between the hits of a drop.* Without it nothing is a hit.
+- **Variety of figures** (v0.19.0, after the user saw that "only circle shapes" came out): the
+  group `figures` has fourteen that were counted in the reference, filmed on a wall: bows,
+  runners, columns, loops, small rings, an eye, a frame… `burst.js` draws them from a bag:
+  none comes again before the others have had their turn. Hits open them, runners leave
+  trails, and the view **Wall** (`Views.js`) shows what is drawn.
 - **Same music, same light.** A part that returns draws its chance from the same seed: same
   gestures, mirrored and with the colours swapped. Within a part it goes A B A C over four
   bars, with new ideas after eight, and a long verse moves on to another way of throwing
@@ -574,7 +602,8 @@ listening; the rules below are the current ones.
   made of noise, not drums.
 - **Four tracks, always** (`RAY_GROUPS`): two for the bed, two that take turns throwing.
   Fewer than four groups of lasers share some, and the upper track wins, so a throw
-  interrupts the bed. Everything works from one laser up; it is made for six.
+  interrupts the bed. Everything works from one laser up; it is made for six. The bar
+  offers 1, 2, 3, 4 or 6, because with real lasers the number is what somebody owns.
 - **The left and the right pair mirror each other,** which is what makes it look like one
   thing. So a sound on one side is thrown by a single laser of the middle, and "left calls,
   right answers" can't exist: we had it, and it was both sides, twenty times in a row.
@@ -944,7 +973,9 @@ option won each time. **Don't re-litigate these** — refine within them.
 ### Output settings live behind the status pill
 - **Decision:** In Pro the top bar shows a status pill ("Art-Net 127.0.0.1", amber when
   following a console); clicking it opens the settings. In Simple it is gone
-  (v0.19.0): nobody making their first show needs an IP address. Ctrl+K still finds it.
+  (v0.19.0): nobody making their first show needs an IP address. Ctrl+K still finds it, and
+  it comes back when a USB adapter is in use. Connecting things is done in two windows of
+  their own, **Real lasers** and **Real lights**; the switch for lasers is next to the pill.
 - **Why:** Set once per venue, glanced at constantly — status in view, settings
   out of the way. Remembered per computer, not per show.
 
@@ -1161,6 +1192,99 @@ option won each time. **Don't re-litigate these** — refine within them.
   someone would type it, with a two-line answer. `GuideReader.find()` ranks it first.
 - **Big screenshots are WebP** (quality 90, about a sixth of the PNG): they show glowing
   light, which PNG can't compress, and each release adds them to the repository again.
+
+---
+
+## Real lasers and real lights (v0.19.0)
+
+The user wants to "go from this program to plugging in real devices and it should be 1 to 1".
+**None of this has been tried on a real device:** it was written from the makers' own
+documents (sources below) and tested against made-up devices that were written from the same
+documents (`test/lib/lasers.mjs`, `adapters.mjs`). Say so wherever it comes up, and treat the
+first report from somebody with hardware as worth more than anything here.
+
+### Real lasers: one picture, one beam, three languages
+- **The same frame, further on.** `frame.js` says what there is to see; `scan.js` turns it into
+  the way one beam takes through it (rest at a ray, small steps along a line, dark between
+  them, the nearest thing next); `stream.js` makes an endless row of points of that; and
+  `laser-io.js` (main process: Ether Dream, IDN, LaserCube) or `helios.js` (USB, in a worker)
+  sends it. Nothing is computed twice, so what the room shows is what comes out.
+- **Why these four interfaces:** they are what hobby and club lasers have or can be given for
+  little money, their protocols are published by the makers, and none needs a native module:
+  TCP and UDP in Node, WebUSB in the browser.
+  - Ether Dream: ether-dream.com/protocol.html. IDN: ILDA's IDN-Hello draft 2022-03 and
+    IDN-Stream rev. 002. LaserCube: "UDP DAC Streaming Protocol v1.0" (Wicked Lasers).
+    Helios: github.com/Grix/helios_dac.
+- **Mirrors are late.** Light is switched about 130 µs after the point it belongs to, or every
+  ray has a tail. Found with a model of two mirrors; Pangolin's advice is the same.
+- **The next picture is the one that will be seen.** Buffers hold 50 ms, so the picture sent
+  is the show's 20–55 ms from now (`engine.ahead`).
+- **Which laser is which goes by place,** left to right, and stays on the PC (`lasers.links`):
+  the rig at home is the same whatever show is open.
+- **The test picture** has one small square in a corner: one look says whether it is mirrored
+  or upside down, and its width per metre gives the scan angle.
+
+### Real lasers: safety comes before everything else
+- **Off at every start;** switched on by hand, after a question the first time; **Esc** is off,
+  heard by the page *and* by the main process, so it works while the page hangs.
+- **The switch never lies.** The main process says every moment whether it has the lasers on.
+  A message from before it heard of "on" counts for nothing, its "off" after that does (Esc),
+  and if it is on there while it is off here, it is told off again. (Without this the window
+  could read "off" while the interfaces were on.)
+- **Dark by itself** 300 ms after the last picture. It rises over a second when switched on.
+- **Nothing below the line.** Each laser has one (`galvo.js guardLine`), worked out from how
+  high it hangs: over people is 3 m. It is applied to the picture, so the room shows what is
+  missing, and checked once more on the last stretch (`stream.js`), whoever sends. Only
+  "above" is the default; light among people is dimmed, and never stands still.
+- **Nothing of it comes from a show file,** and that includes how the laser hangs. At first the
+  line went by the laser in the room, and a show whose lasers hang at five metres or look up
+  would have pulled it down for a real one at two. Now height and tilt of the *real* laser are
+  kept on the PC (`set.hang`); when the open show has it otherwise, the window says so and
+  offers to hang it like the real one. Opening a show also switches the lasers off.
+- **A flip turns the line, too.** What is sent to a laser that is mounted upside down is turned
+  round, so the line for the last check has to be (`RealLasers.sync`). Before, such a laser
+  stayed dark.
+- **Over people or into them?** The user hasn't decided. Both stay possible, per laser, with
+  ready-made rigs for both (`rigs.js`, `above`). Our advice is above: "low power" isn't safe by
+  itself, and light into the audience needs somebody who measures it.
+  ([ILDA](https://ilda.com/audiencescanningtips.htm),
+  [limits](https://ilda.com/audiencescanningsafety.htm))
+- **We help, we don't promise.** The app can't know where people stand; every text says so.
+
+### Real lights: USB adapters without a native module
+- **Decision:** `dmx/usb-dmx.js` speaks to USB-DMX adapters through the browser's own **Web
+  Serial**, in a worker. (Until v0.18 this was "deferred: needs the `serialport` module".)
+- **Two kinds, and nobody knows which they have.** The Enttec "Pro" kind has a processor and
+  is sent messages; the "Open" kind is a bare wire and the PC makes the signal. They look
+  alike and have the same USB chip, so the app asks: only a Pro answers.
+- **The Open kind's timing:** pause, then 513 values at 250,000 baud, which take 23 ms. The next
+  pause must not come while the last values are still in the adapter, or lights flicker; so we
+  wait until Windows says they are out *and* as long as the wire needs. About 30 rounds a
+  second. A wait is measured, because on a busy PC a timer can also come too early.
+- **The page may open serial ports without asking** (`main.js`), but touches only the one the
+  user picked. Asking a port "are you a Pro?" writes to it, so we never do that to one nobody
+  has chosen: it could be a 3D printer.
+
+### A real light has its own channels
+- **Decision:** in "The channels of your light" somebody copies the DMX table of the manual.
+  From then on the light in the room *listens to that layout as well* (`ownProfile`), instead
+  of a translation on the way out. So a console, the patch and the real light all agree.
+- **Why not a library of fixtures:** thousands of makes, GDTF is a project of its own, and the
+  cheap lights of our users are mostly not in it. Ten rows of a manual take two minutes, and are
+  remembered.
+- **Groups go by what a light is** (`fixture.stock`), not by its channels: a moving head whose
+  pan channel nobody has filled in is still a mover.
+- **Lights without a dimmer** dim with their colours; white is what red, green and blue have in
+  common.
+- **Longer lists move the addresses** (`Patch.line`), and the app says to which.
+
+### What real lights never do by surprise
+- **They rest behind the start screen** and while a video is made (`dmx/RealLights.js`). The demo
+  starts by itself; nobody has asked for it in their living room.
+- **Real spark machines fire only when that was switched on since the app started.** In the room
+  they always do. Until v0.18 a spark clip went straight out.
+- **When the window closes they go dark,** before it is gone (`app:bye`): a Pro adapter repeats
+  its last values for as long as it has power.
 
 ---
 

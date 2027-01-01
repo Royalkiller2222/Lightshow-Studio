@@ -75,7 +75,7 @@ export function renderMarkdown(md, opts = {}) {
     while (i < lines.length) {
       const l = lines[i];
       const m = LIST.exec(l);
-      if (m) { items.push({ indent: m[1].length, ordered: /\d/.test(m[2]), text: m[3] }); i++; continue; }
+      if (m) { items.push({ indent: m[1].length, ordered: /\d/.test(m[2]), no: parseInt(m[2], 10) || 1, text: m[3] }); i++; continue; }
       // a wrapped line continues the item above it
       if (l.trim() && items.length && /^\s+/.test(l) && !isTableRow(l)) { items[items.length - 1].text += ' ' + l.trim(); i++; continue; }
       break;
@@ -91,7 +91,7 @@ export function renderMarkdown(md, opts = {}) {
         h += `<li>${inline(it.text, opts)}${end > k + 1 ? build(k + 1, end, items[k + 1].indent) : ''}</li>`;
         k = end;
       }
-      return ordered ? `<ol>${h}</ol>` : `<ul>${h}</ul>`;
+      return ordered ? `<ol${items[from].no > 1 ? ` start="${items[from].no}"` : ''}>${h}</ol>` : `<ul>${h}</ul>`; // (it may go on after a picture)
     };
     return build(0, items.length, items[0].indent);
   };

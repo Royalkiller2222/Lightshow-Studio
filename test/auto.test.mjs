@@ -7,7 +7,7 @@ import { stageSides, laserSpots, LASER_COUNTS } from '../src/core/rigs.js';
 import { normalizeMoves } from '../src/laser/moves.js';
 import { loadAnim } from '../src/laser/envelopes.js';
 import { patternByKey, addImported, removeImported } from '../src/laser/patterns.js';
-import { defaultPalettes, paletteColor } from '../src/laser/palettes.js';
+import { defaultPalettes, paletteColor, paletteMix } from '../src/laser/palettes.js';
 import { LaserFrame, buildFrame } from '../src/laser/frame.js';
 import { demoBuffer, BPM, BAR } from './lib/song.mjs';
 import { makeShow } from './lib/show.mjs';
@@ -139,8 +139,10 @@ test('live Auto on a loaded song runs that song\'s show, drawn as the timeline w
       const lane = ['left', 'all', 'right'][i], want = show.cues.find((c) => c.lane === lane && t >= c.start && t < end(c)) || show.cues.find((c) => c.lane === 'all' && t >= c.start && t < end(c)), got = dir.cueFor(i);
       assert.equal(got?.pattern, want?.pattern);
       const { p, opts } = engine.moment(got, patternByKey(got.pattern), t, bar * 4, { bass: 0.5, mid: 0.5, high: 0.5 });
-      for (const k in p) assert.ok(k === 'color' ? p[k].every(Number.isFinite) : Number.isFinite(p[k]), `${k} at bar ${bar}`);
+      for (const k in p) if (k !== 'mix') assert.ok(k === 'color' ? p[k].every(Number.isFinite) : Number.isFinite(p[k]), `${k} at bar ${bar}`);
       assert.deepEqual(p.color, colourOf(show, want.colorRef));
+      assert.deepEqual(p.mix.colors, paletteMix([...engine.palettes, ...show.palettes], want.colorRef).colors, 'the same colours at once');
+      assert.ok(p.mix.colors.length > 1);
       buildFrame(f, patternByKey(got.pattern), p, null, opts);
     });
   }

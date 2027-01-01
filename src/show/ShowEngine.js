@@ -8,25 +8,46 @@
 // instead of the laser tracks; fixture cues keep playing.
 // Laser cues can also move with the music (laser/moves.js) and patterns can run
 // by themselves (Flow); both count the song's beats. Any cue can fade in and out.
+// A Trail is the same cue a few moments ago: moment() works those out as well.
+// A real laser is sent what it will draw a moment later: ahead().
 
 import { EFFECT_BY_KEY, EFFECTS, writeAttr, writeRGB } from './effects.js';
 import { makeLayer, normalizeLayers } from './looks.js';
 import { patternByKey } from '../laser/patterns.js';
-import { resolveLaserParams } from '../laser/envelopes.js';
-import { defaultPalettes, paletteColor } from '../laser/palettes.js';
+import { buildFrame } from '../laser/frame.js';
+import { lift } from '../laser/galvo.js';
+import { resolveLaserParams, trailSeconds } from '../laser/envelopes.js';
+import { defaultPalettes, paletteColor, paletteMix, mixAt, lightOf } from '../laser/palettes.js';
 import { applyMoves, hasMoves } from '../laser/moves.js';
 
 let _id = 1;
 let _tid = 1;
 
-// what a laser being aimed draws: the edges of what it can reach, a cross in
-// the middle and a mark at the top
-const AIM = { strokes: [
+// what a laser being aimed draws: the edges of what it can reach, a cross in the
+// middle, a mark at the top, and a little square in one corner only (the upper left
+// one, seen from behind the laser), so that a mirrored picture gives itself away
+const AIM = [
   [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]], [[-1, 0], [1, 0]], [[0, -1], [0, 1]], [[-0.12, 0.84], [0, 1], [0.12, 0.84]],
-] };
+  [[0.72, 0.72], [0.88, 0.72], [0.88, 0.88], [0.72, 0.88], [0.72, 0.72]],
+];
 const AIM_P = { size: 1, color: [0.25, 1, 0.45], brightness: 0.8 };
+/** The test picture of a projector; a real one shows the line its light ends at as well. */
+function aimPicture(pr) {
+  const g = pr.real?.guard, line = [];
+  if (g) {
+    for (let x = -1; x <= 1.001; x += 0.1) { // (wherever the line runs: bisecting, from below it to above)
+      let lo = -1.2, hi = 1.2;
+      if (lift(g, x, lo) > 0 || lift(g, x, hi) < 0) continue;
+      for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2; if (lift(g, x, m) < 0) lo = m; else hi = m; }
+      line.push([x, hi + 0.01]);
+    }
+  }
+  return { strokes: line.length > 1 ? [...AIM, line] : AIM };
+}
 
+const TRAIL_STEPS = 48; // moments a trail is made of, at most
 const WHITE = [1, 1, 1];
+const SHOWN = { dim: 1, rgb: WHITE, lit: true }; // "which one is it?"
 const HOME = { pan: 0.5, tilt: 0.6 };
 // no effect drives these yet: held here, so a fixture doesn't inherit what the
 // one before it left on its channels (Speed, Spread: a DMX laser's ring)
@@ -45,7 +66,7 @@ export function lookName(layers) {
 
 /** Default values for the laser-cue parameters (BEYOND-style; flow: a moving pattern's speed). */
 export function laserParams() {
-  return { size: 1, rotX: 0, rotY: 0, rotZ: 0, posX: 0, posY: 0, color: [0.1, 1, 0.4], brightness: 1, points: 1, scan: 1, flow: 1 };
+  return { size: 1, rotX: 0, rotY: 0, rotZ: 0, posX: 0, posY: 0, color: [0.1, 1, 0.4], brightness: 1, trail: 0, points: 1, scan: 1, flow: 1 };
 }
 
 /** How far a cue's fades let it through at `time`: 0..1. (fadeIn / fadeOut: seconds) */
@@ -75,6 +96,8 @@ export class ShowEngine {
     this.masters = { dimmer: 1, speed: 1, size: 1, blackout: false };
     this._warp = 0;      // seconds the Speed master has put effects ahead (or behind)
     this._warp0 = new WeakMap(); // cue -> the warp when it started playing
+    this._scene = null;  // the laser clips that play now, and how each one looks (several projectors draw the same one)
+    this._next = new Map(); // the same a little later, for real lasers: seconds ahead -> scene
     this._lastTime = null;
     this.fallbackLaser = null; // set by app: the default projector, used when the rig has no Laser fixtures
     this.palettes = defaultPalettes(); // named laser colour palettes (saved with the show)
@@ -111,11 +134,11 @@ export class ShowEngine {
     const f = this.fixtures;
     switch (id) {
       case 'all': return f;
-      case 'movers': return f.filter((x) => x.profile && x.profile.has('Pan'));
+      case 'movers': return f.filter((x) => x.stock?.has('Pan'));
       case 'pars': return f.filter((x) => x.constructor.name === 'LedPar');
       case 'bars': return f.filter((x) => x.constructor.name === 'PixelBar' || x.constructor.name === 'Batten');
       case 'lasers': return this.projectors();
-      case 'sparks': return f.filter((x) => x.profile && x.profile.has('Trigger'));
+      case 'sparks': return f.filter((x) => x.stock?.has('Trigger'));
       case 'selection': return this._selection;
       default: return [];
     }
@@ -221,7 +244,7 @@ export class ShowEngine {
   }
 
   update(time, bpm, bands = null) {
-    if (this.hub.mode !== 'internal') { this._blankLasers(); return; } // a console runs the show
+    if (this.hub.mode !== 'internal') { this._when = null; this._blankLasers(); return; } // a console runs the show
     this._acc.clear();
 
     // Speed master: effects run on a warped clock. The warp accumulates
@@ -293,55 +316,95 @@ export class ShowEngine {
     const projs = this.projectors();
     const fb = this.fallbackLaser;
     if (fb) { fb.setVisible(!projs.length); if (projs.length) fb.blank(); }
+    this._next.clear();
+    this._when = { time, bpm, bands };
     if (this.aim) {
-      for (const pr of projs) if (this.aim.includes(pr)) pr.laser.show(AIM, AIM_P, pr.laserOut); else pr.laser.blank();
+      for (const pr of projs) if (this.aim.includes(pr)) pr.laser.show(aimPicture(pr), AIM_P, outOf(pr)); else pr.laser.blank();
       return;
     }
-    const active = [];
-    for (const c of this.cues) {
-      if (c.kind !== 'laser' || time < c.start || time >= c.start + c.duration) continue;
-      if (this.audible(c)) active.push(c);
-    }
-    // live Auto keeps its own beat clock (it runs with the transport stopped too)
-    const beat = this.auto ? this.auto.beat : ((time - (this.beatOffset || 0)) * (bpm || 120)) / 60;
-    this._now = { bands, moveBeat: beat + (this._warp * (bpm || 120)) / 60 }; // (the Speed master runs moves faster or slower)
-    const draw = (rig, out, onIt) => {
-      let top = null;
-      for (const c of active) {
-        if (!onIt(this.trackOf(c))) continue;
-        if (!top || c.lane < top.lane || (c.lane === top.lane && c.start >= top.start)) top = c; // (a tie: the newer one, as looks do)
-      }
-      this._drawCue(rig, out, top, time);
-    };
-    if (this.auto) {
-      const at = this.auto.at(time); // (improvising, its clips begin and end on a clock of its own)
-      if (!projs.length) { if (fb) this._drawCue(fb, null, this.auto.cueFor(0), at); return; }
-      projs.forEach((pr, i) => this._drawCue(pr.laser, pr.laserOut, this.auto.cueFor(i), at));
-      return;
-    }
-    if (!projs.length) { if (fb) draw(fb, null, () => true); return; }
-    for (const pr of projs) draw(pr.laser, pr.laserOut, (t) => !t || !t.target || t.target.includes(pr));
+    const scene = this._scene = this._sceneAt(time, bpm, bands), on = projs.length ? projs : fb ? [null] : [];
+    on.forEach((pr, i) => {
+      const rig = pr ? pr.laser : fb, look = this._look(scene, this._cueFor(scene, pr, i));
+      if (look) rig.show(look.pat, look.p, outOf(pr), look.opts); else rig.blank();
+    });
   }
 
-  _drawCue(rig, out, cue, time) {
-    const pat = cue && patternByKey(cue.pattern);
-    const m = this.masters;
-    if (!pat || m.blackout || m.dimmer <= 0) { rig.blank(); return; }
-    const { p, opts } = this.moment(cue, pat, time, this._now.moveBeat, this._now.bands);
-    p.brightness *= m.dimmer;
-    p.size *= m.size;
-    rig.show(pat, p, out, opts);
+  /** The laser clips that play at a time, and the beat it is. */
+  _sceneAt(time, bpm, bands) {
+    const active = [], tempo = bpm || 120;
+    if (!this.auto) {
+      for (const c of this.cues) {
+        if (c.kind !== 'laser' || time < c.start || time >= c.start + c.duration) continue;
+        if (this.audible(c)) active.push(c);
+      }
+    }
+    // live Auto keeps its own beat clock (it runs with the transport stopped too), and improvising its clips begin and end on a clock of its own
+    const beat = this.auto ? this.auto.beat : ((time - (this.beatOffset || 0)) * tempo) / 60;
+    return { time: this.auto ? this.auto.at(time) : time, active, bands, looks: new Map(),
+      beat: beat + (this._warp * tempo) / 60, pace: this.auto?.pace || tempo / 60 }; // (the Speed master runs moves faster or slower; pace: beats a second)
+  }
+
+  /** The clip projector `pr` (the i-th; null: the default one) draws in a scene. */
+  _cueFor(scene, pr, i) {
+    if (this.auto) return this.auto.cueFor(i);
+    let top = null;
+    for (const c of scene.active) {
+      const t = pr && this.trackOf(c);
+      if (t?.target && !t.target.includes(pr)) continue;
+      if (!top || c.lane < top.lane || (c.lane === top.lane && c.start >= top.start)) top = c; // (a tie: the newer one, as looks do)
+    }
+    return top;
+  }
+
+  /** What a clip looks like in a scene, with the masters worked in: { pat, p, opts }. Null: dark. */
+  _look(scene, cue) {
+    const pat = cue && patternByKey(cue.pattern), m = this.masters;
+    if (!pat || m.blackout || m.dimmer <= 0) return null;
+    let now = scene.looks.get(cue);
+    if (!now) {
+      now = { pat, ...this.moment(cue, pat, scene.time, scene.beat, scene.bands, scene.pace) };
+      for (const x of [now, ...(now.opts.past || [])]) { x.p.brightness *= m.dimmer; x.p.size *= m.size; }
+      scene.looks.set(cue, now);
+    }
+    return now;
+  }
+
+  /**
+   * What projector `pr` draws `sec` seconds from now, built into the frame `f`: real
+   * lasers are sent their points a moment before they are due. (Live Auto doesn't know
+   * what comes, and a laser being aimed shows its test picture: for them it is now.)
+   */
+  ahead(pr, f, sec) {
+    if (!pr.laser.active && !sec) { f.clear(); return f; }
+    if (this.aim || this.auto || !sec || !this._when) return pr.laser.active ? pr.laser.frame : (f.clear(), f);
+    let scene = this._next.get(sec);
+    if (!scene) this._next.set(sec, scene = this._sceneAt(this._when.time + sec, this._when.bpm, this._when.bands));
+    const look = this._look(scene, this._cueFor(scene, pr));
+    if (look) buildFrame(f, look.pat, look.p, outOf(pr), look.opts); else f.clear();
+    return f;
   }
 
   /**
    * One moment of a laser cue: its parameters with keyframes, moves, palette
    * and fades worked in (a fresh copy), and what the pattern needs to draw
    * itself (patternStrokes). beat: the song's beat (the Speed master runs it
-   * faster or slower); bands: the sound right now.
+   * faster or slower); bands: the sound right now; pace: beats a second, for the
+   * moments before this one that its Trail is made of (opts.past, newest first).
    */
-  moment(cue, pat, time, beat, bands) {
+  moment(cue, pat, time, beat, bands, pace = 2) {
+    const now = this._moment(cue, pat, time, beat, bands), long = Math.min(trailSeconds(now.p.trail || 0), time - cue.start);
+    if (long > 0.012) {
+      const n = Math.min(TRAIL_STEPS, Math.max(2, Math.ceil(long / 0.011))), whole = trailSeconds(now.p.trail);
+      now.opts.past = Array.from({ length: n }, (_, k) => { const ago = (long * (k + 1)) / n; return Object.assign(this._moment(cue, pat, time - ago, beat - ago * pace, bands), { age: ago / whole }); });
+    }
+    return now;
+  }
+
+  _moment(cue, pat, time, beat, bands) {
     const u = Math.min(1, Math.max(0, (time - cue.start) / (cue.duration || 1))), p = { ...resolveLaserParams(cue, u) };
-    if (cue.colorRef) p.color = paletteColor(this.palettes, cue.colorRef, beat, u) || p.color; // (before the moves: Burst starts white)
+    const mix = cue.mix || paletteMix(this.palettes, cue.colorRef); // (live Auto's clips have theirs worked out)
+    if (mix) { p.mix = mixAt(mix, beat); p.color = lightOf(mix.colors); } // (before the moves: Burst starts white)
+    else if (cue.colorRef) p.color = paletteColor(this.palettes, cue.colorRef, beat, u) || p.color;
     if (hasMoves(cue)) applyMoves(cue.moves, p, beat, bands, { t: Math.max(0, time - cue.start), d: cue.duration || 1 });
     p.brightness *= fadeAt(cue, time);
     return {
@@ -398,7 +461,7 @@ export class ShowEngine {
     const pal = this.paletteById(id);
     if (!pal) return;
     for (const c of this.paletteUsers(id)) {
-      c.params.color = paletteColor(this.palettes, { ...c.colorRef, mode: 'pick' }) || c.params.color;
+      c.params.color = paletteColor(this.palettes, { ...c.colorRef, mode: 'pick', index: c.colorRef.of?.[0] ?? c.colorRef.index }) || c.params.color;
       c.colorRef = null;
     }
     this.palettes.splice(this.palettes.indexOf(pal), 1);
@@ -410,10 +473,16 @@ export class ShowEngine {
     const master = m.blackout ? 0 : m.dimmer;
     for (const fx of this.fixtures) {
       if (!fx.profile) continue;
-      const a = this._acc.get(fx);
-      if (fx.profile.offsetOf('Dimmer') >= 0) writeAttr(fx, 'Dimmer', a ? a.dim * master : 0);
-      // a look that says nothing about colour is white, not whatever was there before
-      if (a && (a.rgb || a.lit)) writeRGB(fx, ...(a.rgb || WHITE));
+      const a = fx === this.showing && !fx.stock.has('Trigger') ? SHOWN : this._acc.get(fx); // (showing: the one that is to be found in a real rig)
+      const level = a ? a.dim * (a === SHOWN ? 1 : master) : 0, dims = fx.profile.has('Dimmer');
+      if (dims) writeAttr(fx, 'Dimmer', level);
+      // a look that says nothing about colour is white, not whatever was there before. (A light without a dimmer: its colours do the dimming.)
+      if (!dims || (a && (a.rgb || a.lit))) {
+        const c = a?.rgb || WHITE, k = dims ? 1 : level;
+        writeRGB(fx, c[0] * k, c[1] * k, c[2] * k);
+        writeAttr(fx, 'White', Math.min(...c) * k);
+      }
+      for (const f of fx.profile.fixed) this.hub.setChannel(fx.universe, fx.startAddress + f.offset, f.value);
       // heads stay where they were between looks; a new one starts out looking at the floor in front of it
       if (a && a.pan != null) { writeAttr(fx, 'Pan', a.pan); writeAttr(fx, 'Tilt', a.tilt); fx.aimed = true; }
       else if (!fx.aimed) { writeAttr(fx, 'Pan', HOME.pan); writeAttr(fx, 'Tilt', HOME.tilt); fx.aimed = true; }
@@ -423,6 +492,9 @@ export class ShowEngine {
     }
   }
 }
+
+/** A projector's output settings, and what the real laser behind it asks for (its speed, where no light may go: laser/RealLasers.js). */
+const outOf = (pr) => (pr?.real ? Object.assign(pr.real.out ||= {}, pr.laserOut, { kpps: pr.real.kpps, guard: pr.real.guard }) : pr?.laserOut ?? null);
 
 export const GROUPS = [
   { id: 'movers', label: 'Movers' },

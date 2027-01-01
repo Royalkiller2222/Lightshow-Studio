@@ -15,6 +15,11 @@ Drop the song on the window, or click **Choose a song…** on the start screen
 
 Click **Auto show** above the timeline, then **New take**.
 
+### …make a show for the lasers I have?
+
+Click **Auto show** above the timeline and choose how many lasers there are. For
+real ones also choose **Above people**.
+
 ### …have the lasers across the stage, or in the middle?
 
 Click **Auto show** above the timeline, then **Stage** or **Middle** next to
@@ -37,6 +42,11 @@ replaces all of the Auto tracks.)
 
 Click the clip, then a colour on the right.
 
+### …have several colours at once?
+
+Click the clip, and choose **Several at once** under **Colour**. Then tick the
+colours that should be in it.
+
 ### …change the colour of the whole show?
 
 Click a clip, open **Edit palette** under its colour, and change a colour
@@ -51,6 +61,10 @@ and Flash hit on the beat; Spin and Sway turn and swing. See
 ### …make the pattern itself stand still?
 
 Set **Flow** to 0.
+
+### …give the beams a trail?
+
+Move the slider **Trail** under the moves. It shows on everything that moves.
 
 ### …make a strobe?
 
@@ -69,8 +83,8 @@ Click the name of a laser track and tick only that projector under
 
 ### …add more lasers?
 
-In a show made from a song, click **Stage** in the bar over the 3D view and choose
-how many in the menu next to it. Otherwise drag a **Laser projector** into the room in Build.
+In a show made from a song, click **Auto show** above the timeline and choose how
+many in the menu. Otherwise drag a **Laser projector** into the room in Build.
 
 ### …write words with a laser?
 
@@ -113,11 +127,20 @@ Press **F**.
 [Save it as a video](video.md) for anyone to watch. If they have Lightshow
 Studio too, send them the show file and the song.
 
+### …play it on a real laser?
+
+Search "real lasers" with **Ctrl+K**, choose your laser and press **Test**. Please
+read [Real lasers](real-lasers.md) first: it's about keeping everybody's eyes safe.
+
 ### …play it on real lights?
 
-Moving heads, PARs, bars and spark machines work over Art-Net or sACN. See
-[DMX output](10-dmx-output.md). Laser clips are drawn on the screen only: they
-aren't sent to real lasers yet.
+Search "real lights" with **Ctrl+K** and choose your USB-DMX adapter, or type the
+address of your Art-Net box. See [Real lights](real-lights.md).
+
+### …find out what number to set on a light?
+
+The **Real lights** window lists it for every light, also for those with little
+switches. **Flash** shows you which light is which.
 
 ### …let it react to a DJ or a band?
 

@@ -4,8 +4,8 @@
 
 Laser shows that move with your music. Pick a song and the app writes a show
 for it. Change anything you like on a timeline, watch it in a hazy 3D room,
-save it as a video, or perform it live. Moving heads, PARs and other lights can
-join in, over Art-Net / sACN or driven by a lighting console.
+save it as a video, or perform it live. Connect real laser projectors, moving
+heads, PARs and other lights, and they do what you see on the screen.
 
 ![The demo show in Lightshow Studio](guide/img/program.webp)
 
@@ -37,12 +37,13 @@ Firewall asks about network access: allow it, or no DMX leaves the computer.
   builds, drops and breaks, and writes a show of ordinary clips onto the
   timeline. Try other moods or a new take while it plays, and correct it where
   it heard a part wrong.
-- **Two ways to stand the lasers.** *From the middle*: six of them close together
-  right in front of you, playing the song note by note, all movement and flow.
-  *Across the stage*: a laser show as you know it, with sheets, tunnels and shapes.
+- **Two ways to stand the lasers.** *From the middle*: close together right in front
+  of you, playing the song note by note, all movement and flow. *Across the stage*: a
+  laser show as you know it, with sheets, tunnels and shapes. For as many lasers as
+  you have, into the audience or above people.
 - **Lasers that look like lasers.** Sheets, beams, fans and tunnels of light in
-  drifting haze: 42 patterns, your own text, and ILDA `.ild` files from other
-  laser software.
+  drifting haze: 56 patterns, your own text, and ILDA `.ild` files from other
+  laser software. They only show what one real scanner could draw.
 - **Move with the music.** Pulse, spin, sway, strobe… one click each, always on
   the beat. In **Pro**, every value can also be keyframed, with its curve right
   under the music.
@@ -52,8 +53,13 @@ Firewall asks about network access: allow it, or no DMX leaves the computer.
 - **Live.** A pad for each part of the song, masters, blackout and full screen.
   Auto can take over the lasers, also with a DJ or a band: it finds the beat
   through a microphone.
+- **Real lasers.** Ether Dream, LaserCube, Helios (USB) and projectors with the ILDA
+  Digital Network draw the show, with a line under which no light may go and one key
+  that switches them off. New, and not yet tried on real devices:
+  [read this first](guide/real-lasers.md).
 - **Other lights.** Moving heads, LED PARs, pixel bars, battens and cold sparks
-  play ready-made or home-made looks, and go out as real DMX.
+  play ready-made or home-made looks, and go out as real DMX: through a USB adapter,
+  Art-Net or sACN, in the channel order of your lights.
 - **Your own room and rig.** Drag lasers and lights where you want them, or
   import a rig from an MVR file, a QLC+ workspace or an xLights sequence.
 - **Simple or Pro.** Simple shows what you need for a good show. Pro adds
@@ -61,9 +67,6 @@ Firewall asks about network access: allow it, or no DMX leaves the computer.
 
 **Ctrl+K** finds every command in plain words ("make it red", "save video"), and
 **?** shows the shortcuts.
-
-> Laser clips are drawn on the screen only for now: they aren't sent to real
-> lasers yet.
 
 ## Check the DMX output
 
@@ -115,7 +118,11 @@ Show engine (timeline clips)                External console
         /         \
        v           v
  3D fixtures    Main process ---> Art-Net / sACN out ---> nodes & rig
+                (and a worker ---> USB-DMX adapter)
 ```
+
+Laser clips take another way: each projector's picture is worked out once, drawn in
+the room, and sent as points to the real laser behind it, if there is one.
 
 Light in haze is drawn as thin planes and cones, not raymarched: laser sheets
 that blaze along their edge, solid beams, and cone shells for the moving heads,
@@ -125,8 +132,7 @@ a little softer to stay smooth.
 
 ## Notes
 
-- **Enttec USB Pro** support is deferred: it needs the `serialport` native
-  module. Art-Net/sACN covers modern nodes; cheap Art-Net gateways bridge to
-  5-pin DMX.
+- Real lasers and USB-DMX adapters are driven without native modules: TCP and UDP
+  from Node, WebUSB and Web Serial from the browser inside Electron.
 - The installer isn't code-signed (a certificate costs money); that's why
   SmartScreen warns on first run.

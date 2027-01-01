@@ -25,7 +25,8 @@ export class Inspector {
    *       onRoomChange(w, d, h), onRemoveFixture(fx), onSelectFixture(fx),
    *       onLoadSong(), groups (fixture groups for track targets),
    *       onTrackChange(track), onMoveTrack(track, ±1), onDeleteTrack(track),
-   *       onMarkerChange(marker), onDeleteMarker(marker)
+   *       onMarkerChange(marker), onDeleteMarker(marker),
+   *       real (RealLasers, or null), onRealLasers(), onRealLights(), onChannels(fx)
    */
   constructor(root, deps) {
     this.root = root;
@@ -79,7 +80,7 @@ export class Inspector {
       const e = d.patch.entries.find((x) => x.fixture === t.fx);
       const flags = d.patch.collisions();
       const i = d.patch.entries.indexOf(e);
-      return `fx:${e ? `${e.label}|${e.universe}|${e.startAddress}|${flags[i]}` : 'gone'}|${t.fx.mirror ? d.rig.labelOf(t.fx.mirror) : '-'}`;
+      return `fx:${e ? `${e.label}|${e.universe}|${e.startAddress}|${flags[i]}` : 'gone'}|${t.fx.mirror ? d.rig.labelOf(t.fx.mirror) : '-'}|${(t.fx.laser && d.real?.linkOf(t.fx)?.name) || ''}|${e?.profileName}`;
     }
     const ws = d.shell.workspace;
     if (ws === 'build') {
@@ -183,6 +184,12 @@ export class Inspector {
           : '<p class="muted small" style="margin:0">Not mirrored. Turn on "Place mirrored pairs" in the library to place fixtures as twins.</p>'}
       </div>
       ${fx.laserOut ? this._laserOutHtml(fx) : ''}
+      ${fx.laser && d.real ? this._realHtml(fx) : ''}
+      ${!fx.laser && e.channelCount ? `<div class="sec">
+        <div class="sec-title">Real light</div>
+        <p class="muted small" style="margin:0 0 8px">A real one does the same when it is set to address <b>${esc(e.startAddress)}</b>${e.universe > 1 ? ` in universe <b>${esc(e.universe)}</b>` : ''} and has the same ${e.channelCount} channels${fx.own ? ` as “${esc(fx.own.name)}”` : ''}.</p>
+        <div class="rd-two"><button type="button" class="btn sm" data-act="channels">${icon('sliders', 'sm')}${fx.own ? 'Change its channels…' : 'Mine has other channels…'}</button><button type="button" class="btn sm" data-act="lights">${icon('link', 'sm')}Connect real lights…</button></div>
+      </div>` : ''}
       <div class="sec pro">
         <div class="sec-title">DMX</div>
         ${dmx}
@@ -201,11 +208,23 @@ export class Inspector {
       <div class="sec">
         <div class="sec-title">Laser output<span class="grow"></span><button type="button" class="btn sm ghost" data-act="lo-reset" title="Back to full size, centred, no flip, full brightness">Reset</button></div>
         ${range('size', 'Size', 0, 2, 0.01, f2, 'Scales everything this projector draws')}
+        ${range('tall', 'Height', 0.1, 1, 0.01, pct, 'How high its pictures are for their width. Flat ones are for light that goes just over people\'s heads.')}
         ${range('limit', 'Brightness limit', 0, 1, 0.01, pct, 'The brightest this projector ever gets: clips and the brightness master stay below it')}
         ${flip('flipX', 'Flip left–right', 'Mirror what this projector draws (a mirrored pair starts with one flipped)')}
         ${flip('flipY', 'Flip up–down', 'Turn what this projector draws upside down (for an upside-down mount)')}
         ${more('laser-output', range('posX', 'Left / right', -1, 1, 0.01, f2, 'Shift everything this projector draws sideways') + range('posY', 'Up / down', -1, 1, 0.01, f2, 'Shift everything this projector draws up or down'), 'More output')}
         <p class="muted small" style="margin:4px 0 0">Applies to every clip this projector plays. Choose which laser tracks play on it in each track's settings.</p>
+      </div>`;
+  }
+
+  /** Which real laser draws what this one does. */
+  _realHtml(fx) {
+    const link = this.d.real.linkOf(fx);
+    return `
+      <div class="sec">
+        <div class="sec-title">Real laser</div>
+        ${link ? `<div class="prop"><span class="name">Connected</span><span class="ctl">${esc(link.name)}</span></div>` : '<p class="muted small" style="margin:0 0 8px">A laser projector of your own can draw exactly what this one draws here.</p>'}
+        <button type="button" class="btn sm" data-act="real">${icon('laser', 'sm')}${link ? 'Set it up…' : 'Connect a real laser…'}</button>
       </div>`;
   }
 
@@ -216,7 +235,7 @@ export class Inspector {
     const k = el.dataset.lo;
     fx.laserOut[k] = el.type === 'checkbox' ? el.checked : parseFloat(el.value);
     const out = this.body.querySelector(`[data-loval="${k}"]`);
-    if (out) out.textContent = k === 'limit' ? `${Math.round(fx.laserOut[k] * 100)}%` : fx.laserOut[k].toFixed(2);
+    if (out) out.textContent = k === 'limit' || k === 'tall' ? `${Math.round(fx.laserOut[k] * 100)}%` : fx.laserOut[k].toFixed(2);
     if (commit) this.d.onCommit();
   }
 
@@ -378,6 +397,7 @@ export class Inspector {
       ${d.onVideo ? `<div class="sec">
         <div class="sec-title">Share</div>
         <button type="button" class="btn sm" data-act="video" title="Record the show with its song into a video anyone can watch">${icon('video', 'sm')}Save as a video…</button>
+        ${d.real ? `<button type="button" class="btn sm" data-act="real" title="Connect laser projectors: they draw what you see here">${icon('laser', 'sm')}Real lasers…</button>` : ''}
       </div>` : ''}
       <div class="tip">${icon('help', 'sm')}<div>Drag a laser pattern or an effect from the library onto a track (or below the tracks to start a new one), then click the clip to edit it here. Click a track's name to edit the track.</div></div>`;
   }
@@ -408,6 +428,9 @@ export class Inspector {
       this.refresh();
     } else if (act === 'load-song') this.d.onLoadSong();
     else if (act === 'video') this.d.onVideo();
+    else if (act === 'real') this.d.onRealLasers();
+    else if (act === 'channels' && fx) this.d.onChannels(fx);
+    else if (act === 'lights') this.d.onRealLights();
   }
 
   _onChange(e) {

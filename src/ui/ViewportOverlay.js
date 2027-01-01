@@ -60,6 +60,7 @@ export class ViewportOverlay {
     this.laserCanvas = this.$('[data-role="laser"]');
     this.laserPick = 'all'; // 'all' | a projector fixture
     this._projSig = null;
+    this._tick = 0;
     this.$('[data-role="laser-proj"]').addEventListener('change', (e) => {
       const i = e.target.value;
       this.laserPick = i === 'all' ? 'all' : (this._projs[+i] ?? 'all');
@@ -86,9 +87,9 @@ export class ViewportOverlay {
     spark.addEventListener('pointercancel', () => fire(false));
     spark.addEventListener('lostpointercapture', () => fire(false));
 
-    const syncView = () => { for (const b of root.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', String(b.dataset.view === deps.views.current)); };
-    deps.views.onChange(syncView);
-    syncView();
+    this._syncView = () => { for (const b of root.querySelectorAll('[data-view]')) { b.setAttribute('aria-pressed', String(b.dataset.view === deps.views.current)); const no = !deps.views.has(b.dataset.view); if (b.hidden !== no) b.hidden = no; } };
+    deps.views.onChange(this._syncView);
+    this._syncView();
     this.atmo.onChange(() => this.syncAtmosphere());
     this.syncAtmosphere();
     this.setTool('select');
@@ -153,8 +154,9 @@ export class ViewportOverlay {
     if (el.textContent !== text) el.textContent = text;
   }
 
-  /** Cheap per-frame checks: spark button only when sparks exist; empty-venue note. */
+  /** Cheap checks as it runs: spark button only when sparks exist; the views there are; empty-venue note. */
   frame() {
+    if (++this._tick % 15 === 0) this._syncView();
     const spark = this.$('[data-act="spark"]');
     const has = this.deps.hasSparks();
     if (spark.hidden === has) spark.hidden = !has;

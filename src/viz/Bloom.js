@@ -101,7 +101,8 @@ export class Bloom extends Pass {
 // The last step: exposure, then bright light is rolled off by its strongest
 // channel, so red stays red however bright it gets (film curves like ACES turn
 // a laser's red into salmon and its green into mint). Only what is far over the
-// top pales towards white. Dark tones are left alone. Then sRGB, and a grain
+// top pales towards white, and late: a fifth of white in a blue already makes it
+// lavender, and next to a yellow it has to stay blue. Dark tones are left alone. Then sRGB, and a grain
 // too fine to see that keeps slow gradients in the haze from showing bands.
 const FINISH = /* glsl */ `
   uniform sampler2D tDiffuse; uniform float uExposure;
@@ -113,7 +114,7 @@ const FINISH = /* glsl */ `
     if (p > S) {
       float q = 1.0 - D * D / (p + D - S);
       c *= q / p;
-      c = mix(vec3(q), c, 1.0 / (0.12 * (p - q) + 1.0));
+      c = mix(vec3(q), c, 1.0 / (0.035 * (p - q) + 1.0));
     }
     c = mix(c * 12.92, 1.055 * pow(max(c, 1e-6), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
     float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;

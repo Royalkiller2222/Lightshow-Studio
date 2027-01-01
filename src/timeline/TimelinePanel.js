@@ -288,7 +288,7 @@ export class TimelinePanel {
   _canPlay(groupId, sparks) {
     const lights = this.engine.groupFixtures(groupId);
     if (!lights.length) return sparks ? groupId === 'sparks' || groupId === 'all' : groupId !== 'sparks';
-    return lights.some((f) => f.profile?.has(sparks ? 'Trigger' : 'Dimmer'));
+    return lights.some((f) => f.stock?.has(sparks ? 'Trigger' : 'Dimmer'));
   }
 
   /** The lights a look on a new track is for: moving heads, else what there is. */
@@ -701,7 +701,7 @@ export class TimelinePanel {
     el.title = `${label}${sub ? ` (${sub})` : ''}${this._hidden.has(cue) ? '\nYou don\'t see this one: a clip on a higher track plays over it' : ''}\nDrag to move (Shift: anywhere, Alt: copy) · drag an end to change its length · right-click for more`;
     el.innerHTML = `<i class="tl-fade in"></i><i class="tl-fade out"></i><span class="tl-in">${art}<span class="tl-cue-label"><b>${esc(label)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></span>${extra}
       <span class="tl-grip l" data-grip="l"></span><span class="tl-grip r" data-grip="r"></span><span class="tl-fh in" data-grip="in" title="Fade in: drag to the right"></span><span class="tl-fh out" data-grip="out" title="Fade out: drag to the left"></span>`;
-    if (laser && art) drawClipThumb(el.querySelector('canvas'), cue, cueColors(cue, this.engine.palettes)[0]);
+    if (laser && art) drawClipThumb(el.querySelector('canvas'), cue, cueColors(cue, this.engine.palettes));
   }
 
   _placeClip(el, cue) {

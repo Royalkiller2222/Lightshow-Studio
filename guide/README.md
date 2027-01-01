@@ -2,8 +2,8 @@
 
 Lightshow Studio makes laser shows that move with your music. Pick a song and
 it writes a show for you. Then change anything you like on a timeline, watch
-it in a hazy 3D room, save it as a video, or perform it live. It can also send
-DMX to real lights over Art-Net or sACN.
+it in a hazy 3D room, save it as a video, or perform it live. And when you plug
+in real lasers and lights, they do what you see on the screen.
 
 ![The demo show in the Program workspace](img/program.webp)
 
@@ -26,10 +26,11 @@ is there when you want to know more.
 9. [Live](08-live.md): pads, masters, blackout and performing
 10. [Save as a video](video.md): show your show to anyone
 11. [Importing](09-importing.md): ILDA, MVR, QLC+ and xLights files
-12. [DMX output](10-dmx-output.md): Art-Net, sACN and following a console
-13. [Settings and updates](11-settings.md): themes, sound delay, updates
-14. [Keyboard shortcuts](12-shortcuts.md)
-15. [Troubleshooting](13-troubleshooting.md)
+12. [Real lasers](real-lasers.md): connect laser projectors, and keep everybody safe
+13. [Real lights](real-lights.md): USB-DMX adapters, Art-Net, sACN, following a console
+14. [Settings and updates](11-settings.md): themes, sound delay, updates
+15. [Keyboard shortcuts](12-shortcuts.md)
+16. [Troubleshooting](13-troubleshooting.md)
 
 ## Opening this guide in the app
 

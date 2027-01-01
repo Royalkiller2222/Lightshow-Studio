@@ -9,7 +9,8 @@ Release (see `.github/workflows/release.yml`). Newest first.
 choose a song, and a few seconds later a finished laser show plays to it,
 ready for you to change. The lasers look like real laser light in haze, they
 move with the music at the click of a button, and you can save the whole
-thing as a video.
+thing as a video. And for the first time you can plug in **real lasers**: they
+draw what you see on the screen.
 
 **Install:** download `LightshowStudio-Setup-0.19.0.exe` below and run it, or
 let the app do it (Settings → Check for updates). It updates an existing
@@ -21,7 +22,8 @@ code-signed yet); click **More info → Run anyway**.
   the builds and the drops, sets up the lasers and writes the show. You can
   also drop a song on the window.
 - A bar over the 3D view changes the whole show while it plays: **where the
-  lasers stand**, **mood**, **energy**, or simply a **new take**.
+  lasers stand**, **how many** there are, whether they shine **into the audience
+  or above people**, **mood**, **energy**, or simply a **new take**.
 - The start screen also has your recent shows, the demo and an empty room.
 - **Auto is rewritten.** It holds back: a beam or two in quiet parts, beams
   that close in and climb through a build, a moment of darkness, one big hit,
@@ -34,9 +36,12 @@ code-signed yet); click **More info → Run anyway**.
 - A logo or another pattern you imported gets its moment, in its own colours.
 
 ### A new style: From the middle
-- **Six lasers close together, right in front of you.** Every beam runs from one
-  point to the edge of what you see, so all of the show is movement. New shows
+- **The lasers stand close together, right in front of you.** Every beam runs from
+  one point to the edge of what you see, so all of the show is movement. New shows
   start this way; **Stage** in the bar puts the lasers across the stage instead.
+- **Always another figure:** bows, runners, loops, rings, columns, an eye in a
+  frame. They take turns, many leave a **trail** behind them, and nearly all of
+  them mix two or three colours. The new view **Wall** shows them drawn on a wall.
 - **It plays the song note by note.** Auto finds out which sounds come back in
   every bar and gives each one a gesture. On the snare all lasers light up at
   once, the notes in between are thrown up, down and to the sides, and it is
@@ -47,9 +52,9 @@ code-signed yet); click **More info → Run anyway**.
 - **It listens closely.** When a sound rises, two arms of light rise with it.
   A sound on the left is thrown to the left. When a part of the song comes back,
   so do its gestures, mirrored and in swapped colours.
-- Everything is made of things you can use yourself: **eleven new patterns**
-  (Rays from the middle), the moves **Burst**, **Swish** and **Swing**, and clips
-  whose colour turns **one into another**.
+- Everything is made of things you can use yourself: **25 new patterns** (Rays from
+  the middle, Figures of beams), the moves **Burst**, **Swish** and **Swing**, and
+  clips whose colour turns **one into another**.
 
 ### The lasers
 - **They look real.** Lines become sheets of light with smoke drifting
@@ -60,11 +65,34 @@ code-signed yet); click **More info → Run anyway**.
   always on the beat.
 - **Flow**: patterns move by themselves. Waves roll, tunnels turn, fans open
   and close.
+- **Trail**: whatever moves leaves its way behind it, fading.
+- **Several colours at once** in one clip, which can walk from beam to beam with
+  the music.
 - **Six more patterns** made of beams: Beam ring, Beam wall, Crossed beams,
-  Twin beams, Single beam and Curtain. With the rays there are 42 in all.
+  Twin beams, Single beam and Curtain. There are 56 in all now.
+- **Honest light:** one real beam has to draw everything, so the more there is in a
+  picture, the less light each part gets. The room shows only what an ordinary
+  laser projector can really do.
 - **Fade in and Fade out** for every clip.
 - Colours to click right in the inspector.
 - Click a laser in Build and a green frame shows where it points.
+
+### Real lasers (new, please try carefully)
+- **Connect a laser projector and it draws the show**, the same picture at the same
+  moment. It works with **Ether Dream**, **LaserCube**, **Helios** (USB) and
+  projectors with the **ILDA Digital Network**.
+- **Safety first:** no light goes lower than a line over people's heads, worked out
+  from how your laser hangs. No show file can change that. They're off at every
+  start, **Esc** switches them off at any time, and they go dark by themselves when
+  the app stops or hangs.
+- **A test picture** shows in one look whether a laser is mirrored, upside down or
+  set too wide.
+- **Above people**: ready-made rigs that hang high and look up. And a show can be
+  written for exactly as many lasers as you have.
+- **Not tried on real devices yet.** We built this from the makers' documents and
+  tested it with simulated lasers. Start with low brightness and nobody in front of
+  it, read [Real lasers](https://github.com/Royalkiller2222/Lightshow-Studio/blob/main/guide/real-lasers.md)
+  in the guide first, and please tell us how it goes.
 
 ### The timeline
 - Clips wear their colour and a small picture of their pattern, so you can
@@ -120,6 +148,15 @@ code-signed yet); click **More info → Run anyway**.
 - **Lights against the sound** makes up for Bluetooth speakers that play late.
 
 ### Real lights over DMX
+- **USB-DMX adapters work now:** Enttec DMX USB Pro and Open DMX USB, DMXking, and
+  most cables with an FTDI or CH340 chip. (Like the lasers: tested with simulated
+  ones. Tell us if yours doesn't.)
+- **Your light has other channels?** Copy the table from its manual once, and the
+  light in the room and the real one do the same.
+- A new window, **Real lights**, lists which number to set on every light, also for
+  those with little switches, and **Flash** shows which one is which.
+- Real spark machines only fire after you have allowed it, each time the app runs.
+- Real lights stay dark behind the start screen, and go dark when you close the app.
 - More than one universe works properly now: before, some receivers got
   mixed-up or missing data.
 - The show keeps running, and the DMX with it, when the window is minimised. And

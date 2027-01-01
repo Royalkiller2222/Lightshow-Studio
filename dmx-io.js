@@ -129,6 +129,14 @@ class SacnSender {
     });
   }
 
+  /** This universe is over: dark, and three times "that was all", as the standard wants it. */
+  end(universe) {
+    this.send(universe, new Uint8Array(512));
+    this.packet[112] = 0x40;
+    for (let i = 0; i < 3; i++) this.send(universe, new Uint8Array(512));
+    this.packet[112] = 0;
+  }
+
   _flagsLen(offset, length) {
     this.packet.writeUInt16BE(0x7000 | (length & 0x0fff), offset);
   }

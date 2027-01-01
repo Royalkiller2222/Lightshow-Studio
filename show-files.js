@@ -253,12 +253,16 @@ const box = async (o) => (win ? (await dialog.showMessageBox(win, { title: 'Ligh
  * Called with every window: asks before unsaved work is thrown away.
  * video: { isMaking() (is one being made?), ending() (a promise while a finished one gets its name) }.
  */
-function guardWindow(w, video) {
+function guardWindow(w, video, bye = async () => {}) {
   win = w;
-  w.on('close', (e) => {
-    if (leaving) return;
+  let said = false;
+  w.on('close', async (e) => {
+    if (said) return;
     e.preventDefault();
-    askToLeave(video);
+    if (!leaving) { askToLeave(video); return; }
+    said = true;
+    await bye();
+    if (!w.isDestroyed()) w.close();
   });
   w.on('closed', () => { if (win === w) win = null; });
   w.webContents.on('render-process-gone', (_e, { reason }) => { if (reason !== 'clean-exit') afterCrash(); });

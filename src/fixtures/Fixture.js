@@ -3,14 +3,29 @@
 // a real fixture listening on the wire. This is why external-console mode
 // drives the 3D scene with zero extra code.
 
+import { ownProfile } from './FixtureProfile.js';
+
+// what a light does that has no channel for it
+const WITHOUT = { Dimmer: 1, Red: 1, Green: 1, Blue: 1, Strobe: 0, Zoom: 0, Speed: 0, Spread: 0.45, Pan: 0.5, Tilt: 0.5, Trigger: 0, Height: 0.8 };
+
 export class Fixture {
   constructor(hub, universe = 1, startAddress = 1, profile = null) {
     this.hub = hub;
     this.universe = universe;
     this.startAddress = startAddress;
     this.profile = profile;
+    this.stock = profile; // the app's own channels for it…
+    this.own = null;      // …and those of the real one, when somebody has said them (FixtureProfile.js normalizeChannels)
     this.mirror = null;   // linked symmetric twin, if placed as a mirror pair
     this.pickRoot = null; // Object3D raycast against to grab this fixture
+  }
+
+  /** The channels of the real light (null: back to the app's own). */
+  useChannels(own) {
+    this.own = own;
+    this.profile = own ? ownProfile(own) : this.stock;
+    this.aimed = false; // (what was on the wire for it means something else now: the engine aims it again)
+    if (this.panRange) { this.panRange = own?.pan ?? 540; this.tiltRange = own?.tilt ?? 270; }
   }
 
   // Position in world space. Subclasses back these with their root object;
@@ -53,32 +68,23 @@ export class Fixture {
     return this.ch(offset) / 255;
   }
 
-  /** 16-bit read: coarse at offset, fine at offset+1. */
-  ch16(offset) {
-    return (this.ch(offset) << 8) | this.ch(offset + 1);
-  }
-
   // --- Profile-aware reads: address channels by attribute name, not number ---
 
-  _off(name) {
-    const off = this.profile ? this.profile.offsetOf(name) : -1;
-    if (off < 0) throw new Error(`${this.constructor.name}: no '${name}' channel in profile`);
-    return off;
-  }
-
-  /** 8-bit read of a named profile attribute. */
-  attr(name) {
-    return this.ch(this._off(name));
-  }
-
-  /** Normalized 0..1 read of a named profile attribute. */
+  /** Normalized 0..1 read of a named profile attribute (8 or 16 bits, whichever it has). */
   attr01(name) {
-    return this.ch01(this._off(name));
+    const c = this.profile?.get(name);
+    if (!c) {
+      if (/^[RGB]\d+$/.test(name)) return 0; // (a cell this one hasn't got)
+      if (!(name in WITHOUT)) throw new Error(`${this.constructor.name}: no '${name}' channel in profile`);
+      return WITHOUT[name];
+    }
+    const v = c.bits === 16 ? ((this.ch(c.offset) << 8) | this.ch(c.fine)) / 65535 : this.ch01(c.offset);
+    return c.back ? 1 - v : v;
   }
 
-  /** 16-bit read of a named profile attribute (coarse + fine). */
-  attr16(name) {
-    return this.ch16(this._off(name));
+  /** The same as an 8-bit value. */
+  attr(name) {
+    return Math.round(this.attr01(name) * 255);
   }
 
   /** Called every rendered frame. dt in seconds. */

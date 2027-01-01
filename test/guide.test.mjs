@@ -39,6 +39,12 @@ test('a question finds its answer in the guide', () => {
   assert.ok(top('save video').some((h) => h.startsWith('video.md')));
 });
 
+test('a numbered list goes on after a picture', () => {
+  const { html } = renderMarkdown('1. a\n2. b\n\n![p](img/p.png)\n\n3. c\n   - d\n4. e\n');
+  assert.match(html, /^<ol><li>a<\/li><li>b<\/li><\/ol>/);
+  assert.match(html, /<ol start="3"><li>c<ul><li>d<\/li><\/ul><\/li><li>e<\/li><\/ol>/);
+});
+
 test('every link, heading and picture in the guide is there, and every picture is used', () => {
   const used = new Set();
   for (const p of pages) {

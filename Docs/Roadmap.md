@@ -12,10 +12,16 @@ music" and left the choices to us: review everything, make the core app better.
 - **From a song to a show:** a start screen with one big button; a ready-made laser rig;
   a bar for trying moods, energy and takes while it plays.
 - **From the middle:** the user's own wish, after a video: six lasers close together right
-  in front of you, and a show of nothing but rays, written note by note. The default for a
-  new song. (DESIGN_DECISIONS "From the middle".) Tuned on six songs of the user's.
+  in front of you, and a show of nothing but rays, written note by note: 25 figures that take
+  turns, trails, two to four colours at once. The default for a new song. (DESIGN_DECISIONS
+  "From the middle".) Tuned on six songs of the user's.
+- **Real lasers and real lights:** Ether Dream, LaserCube, Helios and IDN projectors draw what
+  the room shows, with a line under which no light goes, a switch and Esc. USB-DMX adapters
+  (Enttec Pro and Open kind) besides Art-Net and sACN, and the channel list of the real light.
+  And the room shows only what a 30K scanner can draw. **Not yet tried on real devices.**
+  (DESIGN_DECISIONS "Real lasers and real lights".)
 - **Lasers that look like lasers:** sheets, solid beams, traces and drifting smoke, seen
-  from the audience; our own bloom. 17 new patterns; patterns that move (**Flow**).
+  from the audience; our own bloom. 31 new patterns; patterns that move (**Flow**).
 - **Move with the music:** thirteen one-click moves on the beat, instead of keyframes (which
   are Pro now). Fades on every clip.
 - **Auto rewritten:** restraint first, moves instead of curves, colours per section; it
@@ -34,9 +40,12 @@ music" and left the choices to us: review everything, make the core app better.
   script can retake (`tools/guide-shots.mjs`), and real tests (`npm test`).
 
 **Good next steps** (nothing promised to the user yet):
-- **Real lasers.** Laser clips are still drawn on the screen only. An Ether Dream or
-  Helios DAC (or ILDA files out) would make this a real laser tool. Needs hardware to test
-  with, and safety first (scan-fail, beam zones, an emergency stop).
+- **A first evening with real hardware.** Everything for it is there, and nothing of it has met
+  a real device. What to watch: the scan angle and the 130 µs of light delay, whether LaserCube's
+  x runs the way we think, how far the Open kind of USB adapter keeps its rhythm.
+- **More of real lights:** a colour wheel and gobos for moving heads (now: a fixed value), and
+  sending the sides of a stage to different adapters.
+- **ILDA files out,** for shows on other laser software.
 - **Rays on more kinds of music,** by watching whole songs with the user; and Live Auto with
   a real microphone in a real room.
 - **A crowd** in the 3D room, to give it scale.
@@ -171,8 +180,7 @@ Effect" parameters**. Fixture cues stay for hybrid shows.
 - **Per-key easing / bezier handles**; HSV colour interpolation as an option.
 - **Multi-key editing** — box-select, move several keys, copy/paste envelopes
   between cues.
-- **Laser output** — laser cues are visual-only; map them to the LaserProjector's
-  DMX channels or real ILDA/galvo output.
+- ~~Laser output~~ ✔ v0.19.0: laser cues play on real lasers.
 
 ## V1 milestones (the original plan) — status
 
@@ -253,8 +261,8 @@ V2.1. Leans: **(P)** pre-programmed, **(L)** live/busking.
   fixture cues still static), timecode (SMPTE LTC/MTC) sync.
 - **V2.6 — Fixture realism.** Gobo (+rotation), prism, iris, focus/frost, colour
   wheel, CMY/CTO, shutter/strobe; GDTF/MVR import.
-- **V2.7 — Output & I/O.** Multi-universe management, sACN priorities, Enttec USB
-  Pro (deferred), paperwork export.
+- **V2.7 — Output & I/O.** Multi-universe management, sACN priorities, ~~Enttec USB
+  Pro~~ ✔ v0.19.0 (Web Serial), paperwork export.
 - **V2.8 — Platform & polish.** ~~Autosave + recent files~~ ✔; **zipped project-with-
   media** (embed audio); ~~refactor `app.js`~~ (✔ split into core/ + ui/ in the
   remake); ~~a real engine/effects test suite~~ ✔; perf pass for pixel tape/matrices;
@@ -264,6 +272,4 @@ V2.1. Leans: **(P)** pre-programmed, **(L)** live/busking.
 
 - **No build step / framework / TypeScript build** — breaks one-click install.
 - **FFmpeg** — Web Audio covers the common formats; FFmpeg is a heavy native dep.
-- **Enttec USB Pro** — needs the `serialport` native module; Art-Net/sACN covers
-  modern nodes. Returns as an optional add-on later.
 - **Video projector object** — removed on request; the show is audio-only.

@@ -42,11 +42,14 @@ const env = {
   uHaze: hazeUniform,
   uTime: { value: 0 },
   uRoom: roomUniform,                             // width, depth, height
+  uWall: { value: 1e6 },                          // a wall across the room that stops the light (viz/Views.js "Wall")
   uPx: { value: 0.001 },                          // metres one screen pixel covers, one metre away
 };
 
 /** The room changed size: the light (lasers and beams alike) lands somewhere else. */
 export function setLaserRoom(w, d, h) { env.uRoom.value.set(w, d, h); }
+/** …and at a wall that stands across it at z, or not (null). */
+export function setLaserWall(z) { env.uWall.value = z ?? 1e6; }
 
 /** Once a frame, before drawing. heightPx: the 3D view's height in device pixels. */
 export function updateLaserLight(dt, camera, heightPx) {
@@ -57,6 +60,7 @@ export function updateLaserLight(dt, camera, heightPx) {
 // ------------------------------------------------------------------- GLSL
 const COMMON = /* glsl */ `
   uniform vec3 uRoom;
+  uniform float uWall;
   uniform float uPx;
   #define SPAN ${SPAN.toFixed(3)}
   #define THROW ${THROW.toFixed(3)}
@@ -64,7 +68,7 @@ const COMMON = /* glsl */ `
   vec3 rayOf(vec2 g) { return normalize(mat3(modelMatrix) * vec3(g * SPAN, THROW)); }
   // how far light from o runs in direction d before a wall, the floor or the ceiling stops it
   float throwOf(vec3 o, vec3 d) {
-    vec3 lo = vec3(-0.5 * uRoom.x, 0.0, -0.5 * uRoom.y), hi = vec3(0.5 * uRoom.x, uRoom.z, 0.5 * uRoom.y);
+    vec3 lo = vec3(-0.5 * uRoom.x, 0.0, -0.5 * uRoom.y), hi = vec3(0.5 * uRoom.x, uRoom.z, min(0.5 * uRoom.y, uWall));
     if (any(lessThan(o, lo - 0.02)) || any(greaterThan(o, hi + 0.02))) return 24.0; // a projector outside the room
     vec3 dd = mix(d, vec3(1e-5), vec3(lessThan(abs(d), vec3(1e-5))));
     vec3 t = max((lo - o) / dd, (hi - o) / dd);
@@ -118,6 +122,7 @@ const SHEET_VERT = /* glsl */ `
   flat varying vec3 vFrom;
   ${COMMON}
   void main() {
+    // (a tangent shorter than 1 says how much of the light shows in the air: laser/frame.js)
     // position.x: 0 = the projector, 1 = one end of the piece, 2 = the other
     vec3 o = modelMatrix[3].xyz;
     vec3 da = rayOf(aSeg.xy), db = rayOf(aSeg.zw);
@@ -127,7 +132,7 @@ const SHEET_VERT = /* glsl */ `
     else if (position.x < 1.5) { vPos = o + da * throwOf(o, da); vNorm = na; }
     else { vPos = o + db * throwOf(o, db); vNorm = nb; }
     vFrom = o;
-    vCol = vec4(lightOf(aCol.rgb), aCol.a);
+    vCol = vec4(lightOf(aCol.rgb), aCol.a * min(1.0, length(aTan.xy)));
     gl_Position = projectionMatrix * viewMatrix * vec4(vPos, 1.0);
   }
 `;
@@ -199,7 +204,7 @@ const BEAM_FRAG = /* glsl */ `
     float e = 1.15 * vCol.a * scatter(dot(ray / max(r, 1e-4), toCam / max(cd, 1e-4))) * air * near * exp(-r * 0.022);
     e = e * (core + halo);
     e /= 1.0 + 0.3 * e;                                       // soft limit: laser light keeps its colour
-    vec3 c = mix(vCol.rgb, vec3(1.0), 0.1 * core * core);     // only the hot middle pales a little
+    vec3 c = mix(vCol.rgb, vec3(1.0), 0.04 * core * core);    // only the hot middle pales a little
     gl_FragColor = vec4(c * e, 1.0);
   }
 `;
@@ -275,6 +280,7 @@ const LENS_VERT = /* glsl */ `
 `;
 
 const AURA_VERT = /* glsl */ `
+  uniform float uWall;
   uniform float uGlow;
   uniform float uHaze;
   uniform vec3 uColor;
@@ -284,8 +290,9 @@ const AURA_VERT = /* glsl */ `
     vec3 o = modelMatrix[3].xyz;
     vQ = position.xy;
     vCol = uColor * uGlow * min(1.0, uHaze * 1.65);
-    vec4 mv = viewMatrix * vec4(o, 1.0);
-    mv.xy += position.xy * min(3.6, 0.8 * distance(cameraPosition, o)); // (never more than a good part of the picture)
+    bool wall = uWall < 1.0e5; // (with a wall in front of the lasers it is the wall that glows)
+    vec4 mv = viewMatrix * vec4(wall ? vec3(position.x * 3.4, o.y + position.y * 3.4, uWall - 0.05) : o, 1.0);
+    if (!wall) mv.xy += position.xy * min(3.6, 0.8 * distance(cameraPosition, o)); // (never more than a good part of the picture)
     gl_Position = projectionMatrix * mv;
   }
 `;
@@ -327,7 +334,7 @@ export const LASER_MATERIALS = {
 
 /** Each projector has its own lens and aura (their colour and level are the picture's): [lens, aura], which share their uniforms. */
 export function createLensMaterials() {
-  const own = { uColor: { value: new THREE.Color(0, 0, 0) }, uLevel: { value: 0 }, uGlow: { value: 0 }, uHaze: hazeUniform };
+  const own = { uColor: { value: new THREE.Color(0, 0, 0) }, uLevel: { value: 0 }, uGlow: { value: 0 }, uHaze: hazeUniform, uWall: env.uWall };
   return [material(LENS_VERT, SPOT_FRAG, own), material(AURA_VERT, AURA_FRAG, own)];
 }
 

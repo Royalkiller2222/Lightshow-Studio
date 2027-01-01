@@ -47,6 +47,13 @@ import { CueInspector, effectShortName } from './timeline/CueInspector.js';
 import { LaserRig } from './laser/LaserRig.js';
 import { allPatterns, addImported, removeImported, patternByKey } from './laser/patterns.js';
 import { importIlda, MAX_FILE_BYTES } from './laser/ilda.js';
+import { RealLasers } from './laser/RealLasers.js';
+import { UsbLasers } from './laser/usb.js';
+import { LaserDialog } from './ui/LaserDialog.js';
+import { ChannelsDialog } from './ui/ChannelsDialog.js';
+import { LightsDialog } from './ui/LightsDialog.js';
+import { RealLights } from './dmx/RealLights.js';
+import { UsbOutput } from './dmx/UsbOutput.js';
 import { Rig } from './core/Rig.js';
 import { LASER_COUNTS, laserSpots, middleSpots, matchSpots, middleOf, rayTracks, stageSides, voicesOf } from './core/rigs.js';
 import { serializeProject, applyProject, History, Blobs } from './core/project.js';
@@ -119,7 +126,7 @@ scene.add(ambient);
 const hub = new UniverseHub();
 const room = new Room(scene);
 room.build(14, 18, 6);
-const views = new Views(camera, controls, room, () => middleOf(standing()));
+const views = new Views(camera, controls, room, () => middleOf(standing()), scene);
 const houseLight = new HouseLight(scene);
 const atmosphere = new Atmosphere({ scene, renderer, ambient, houseLight, hazeUniform });
 
@@ -184,6 +191,12 @@ if (bridge) {
   bridge.onArtNetIn(({ universe, data }) => hub.applyExternal(universe, data));
 }
 pushConfig();
+// What real lights get (the network through the main process, or a USB adapter): dmx/RealLights.js
+const realLights = new RealLights({ hub, fixtures, bridge, usb: UsbOutput.possible ? new UsbOutput(prefs) : null });
+
+// ---------- Real lasers ----------
+// Each laser in the room can have a real one (laser/RealLasers.js): it draws the same.
+const real = new RealLasers({ engine, net: window.laserBridge ?? null, usb: UsbLasers.possible ? new UsbLasers() : null, store: prefs });
 
 // ---------- Audio / transport ----------
 const audio = new AudioEngine();
@@ -252,7 +265,7 @@ const overlay = new ViewportOverlay(document.getElementById('overlay'), {
   views,
   onSpark: (on) => { engine.manualSpark = on; },
   onAtmosphereCommit: commit,
-  hasSparks: () => fixtures.some((f) => f.profile && f.profile.has('Trigger')),
+  hasSparks: () => fixtures.some((f) => f.stock?.has('Trigger')),
   fixtureCount: () => fixtures.length,
   workspace: () => shell.workspace,
   labelOf: (fx) => rig.labelOf(fx),
@@ -292,6 +305,10 @@ const patchSheet = new PatchSheet(document.getElementById('patchsheet'), {
 const inspector = new Inspector(document.getElementById('inspector'), {
   shell, patch, rig, room, editTools, cueInspector, transport, audio, engine, fixtureType,
   getProjectName: () => project.name,
+  real: real.possible ? real : null,
+  onRealLasers: () => laserDialog.open(),
+  onRealLights: () => lightsDialog.open(),
+  onChannels: (fx) => channelsDialog.open(fx),
   onCommit: commit,
   onRoomChange: setRoom,
   onRemoveFixture: removeFixture,
@@ -326,7 +343,31 @@ const topBar = new TopBar(document.getElementById('topbar'), {
     guide: () => guide.open(),
     settings: () => settings.open(),
   },
-  output: { get: () => output, set: setOutput },
+  output: { get: () => output, set: setOutput, usb: realLights.usb, open: () => lightsDialog.open() },
+  lasers: { possible: real.possible, state: () => real.state, toggle: () => switchLasers(!real.armed), open: () => laserDialog.open() },
+});
+
+realLights.usb?.onChange(() => topBar.syncOutput());
+// The window closes: nothing real stays lit.
+window.appBridge?.onBye?.(async () => { real.stop(); closing = true; realLights.send(0, { rest: true, force: true }); await realLights.usb?.dark(); });
+let closing = false;
+
+/** Real lasers on (the first time the question whether it is safe comes first) or off. */
+let sureAboutLasers = null; // (and which of them hung differently when that was said)
+async function switchLasers(on) {
+  const off = real.connected().filter((pr) => real.offBy(pr)).map((pr) => rig.labelOf(pr)).join(' and ');
+  if (on && sureAboutLasers !== off) {
+    const n = real.connected().length;
+    const a = await ask({ firm: true, title: `Switch ${n === 1 ? 'the real laser' : `${n} real lasers`} on?`, text: 'Light comes out as soon as the show draws something. Is nobody where it can get into their eyes, and nothing that throws it back, like mirrors and glass? Esc switches the lasers off at any time.' + (off ? ` (${off} ${off.includes(' and ') ? 'hang' : 'hangs'} differently in this show than for real: see “Real lasers”.)` : ''),
+      buttons: [{ id: 'no', label: 'Not yet', primary: true }, { id: 'yes', label: 'Lasers on', danger: true }] });
+    if (a !== 'yes') { real.testing = null; return; }
+    sureAboutLasers = off;
+  }
+  real.arm(on);
+}
+real.onChange(() => {
+  topBar.syncLasers();
+  if (real.stopped) { real.stopped = false; toast('Real lasers off.', { ms: 2500 }); }
 });
 
 const guide = new GuideReader(); // the user guide (guide/*.md): Help, F1, Ctrl+K
@@ -341,7 +382,8 @@ const video = new VideoExport({ // the show as a video file
   begin: (size) => {
     deselectAll();
     if (engine.autoSettings.source === 'input') setAuto(false); // (nobody is playing for it)
-    if (hub.mode === 'internal') bridge?.pushUniverses(hub.snapshotForIpc().map((u) => ({ ...u, data: new Uint8Array(512) }))); // real lights rest meanwhile
+    real.arm(false); // (the lasers don't draw what goes into a file)
+    realLights.send(0, { rest: true, force: true }); // real lights rest meanwhile
     held = size;
     resize();
     masters = { ...engine.masters };
@@ -364,6 +406,37 @@ const settings = new SettingsDialog({
   shell, updates, resetLayout: () => shell.resetLayout(),
   sharpness: () => sharp.mode, setSharpness: (mode) => { prefs.set('view.sharpness', mode); sharp.set(mode); },
   lights: () => Math.round(audio.lights * 1000), setLights: (ms) => { prefs.set('sound.lights', ms); audio.lights = ms / 1000; },
+});
+
+const laserDialog = new LaserDialog({
+  real, shell, labelOf: (pr) => rig.labelOf(pr),
+  onSwitch: switchLasers,
+  canFit: (n) => !!readyLasers() && LASER_COUNTS.includes(n),
+  onFit: (n) => changeLasers({ n }),
+  canLift: () => readyLasers()?.above === false,
+  onLift: () => changeLasers({ above: true }),
+  onHang: (list) => { for (const pr of list) rig.hangLike(pr, real.setOf(real.linkOf(pr).id).hang); editTools.refresh(); views.refresh(); commit(); },
+  onGuide: () => guide.open('real-lasers.md'),
+});
+
+const channelsDialog = new ChannelsDialog({
+  labelOf: (fx) => rig.labelOf(fx),
+  same: (fx) => fixtures.filter((f) => f.typeKey === fx.typeKey),
+  onApply: (list, own) => {
+    patch.batch(() => { for (const fx of list) { fx.useChannels(own && structuredClone(own)); patch.refresh(fx); } });
+    const moved = patch.collisions().some(Boolean); // longer than before: they don't fit where they were
+    if (moved) patch.line(list);
+    commit();
+    toast(moved ? `Done. They need more room, so they have new addresses: ${list.map((fx) => fx.startAddress).join(', ')}. Set the same ones at the lights.` : 'Done. The light in the room listens to the same channels as the real one now.', { ms: moved ? 9000 : 4000 });
+  },
+});
+
+const lightsDialog = new LightsDialog({
+  real: realLights, shell, patch, labelOf: (fx) => rig.labelOf(fx),
+  output: { get: () => output, set: (o) => { setOutput(o); topBar.syncOutput(); } },
+  showIt: (fx) => { engine.showing = fx; },
+  onChannels: (fx) => channelsDialog.open(fx, () => lightsDialog.open()),
+  onGuide: () => guide.open('real-lights.md'),
 });
 
 const live = new LivePanel({
@@ -591,24 +664,29 @@ const autoDialog = new AutoShowDialog({
 // the 3D view to change its mood while you watch.
 const LASER_NAMES = { 1: ['Laser'], 2: ['Laser left', 'Laser right'], 3: ['Laser left', 'Laser middle', 'Laser right'],
   4: ['Laser far left', 'Laser left', 'Laser right', 'Laser far right'],
-  6: ['Laser far left', 'Laser left', 'Laser middle left', 'Laser middle right', 'Laser right', 'Laser far right'],
-  middle: ['Left lower', 'Left upper', 'Middle lower', 'Middle upper', 'Right lower', 'Right upper'].map((x) => `Laser ${x.toLowerCase()}`) };
-/** A ready-made rig (n lasers across the stage, or 'middle') as show-file fixtures, placed for a room of that size. */
-const laserRig = (n, size = room.size) => (n === 'middle' ? middleSpots(size) : laserSpots(n, size)).map((s, i) => ({
-  type: 'laser', universe: 1, startAddress: null, label: LASER_NAMES[n][i], pos: s.pos, rot: s.rot, laser: s.flip ? { flipX: true } : undefined,
+  6: ['Laser far left', 'Laser left', 'Laser middle left', 'Laser middle right', 'Laser right', 'Laser far right'] };
+const MIDDLE_NAMES = { 1: ['Laser'], 2: ['Laser lower', 'Laser upper'], 3: ['Laser left', 'Laser middle', 'Laser right'], 4: ['Laser left', 'Laser middle lower', 'Laser middle upper', 'Laser right'],
+  6: ['Left lower', 'Left upper', 'Middle lower', 'Middle upper', 'Right lower', 'Right upper'].map((x) => `Laser ${x.toLowerCase()}`) };
+/** A ready-made rig ({ n, middle, above }: core/rigs.js) as show-file fixtures, placed for a room of that size. */
+const laserRig = ({ n, middle, above }, size = room.size) => (middle ? middleSpots(size, { n, above }) : laserSpots(n, size, above)).map((s, i) => ({
+  type: 'laser', universe: 1, startAddress: null, label: (middle ? MIDDLE_NAMES : LASER_NAMES)[n][i], pos: s.pos, rot: s.rot, laser: s.flip || s.tall !== 1 ? { flipX: s.flip, tall: s.tall } : undefined,
 }));
-/** Which ready-made rig the lasers stand like: how many there are across the stage, or 'middle'; null for a rig of the user's own. */
+/** Which ready-made rig the lasers stand like: { n, middle, above }; null for a rig of the user's own. */
 const readyLasers = () => matchSpots(standing(), room.size);
-/** Swap the ready-made lasers for others (recorded with the show that's made next). Without any lasers: put them there. */
-function setLasers(n) {
-  if (!readyLasers() && engine.projectors().length) return; // (a rig of the user's own)
-  if (n !== 'middle') prefs.set('make.lasers', n);
+/** The ready-made rig a style gets, as it was last chosen: how many lasers, and whether they shine above people. */
+const usualLasers = (middle) => { const n = prefs.get(middle ? 'make.middle' : 'make.lasers', middle ? 6 : 3); return { n: LASER_COUNTS.includes(n) ? n : middle ? 6 : 3, middle, above: prefs.get('make.above', false) === true }; };
+/** Swap the ready-made lasers for others (recorded with the show that's made next); change: { n, middle, above }, or some of it. Without any lasers: put them there. */
+function setLasers(change) {
+  const now = readyLasers();
+  if (!now && engine.projectors().length) return; // (a rig of the user's own)
+  const want = { ...(now || usualLasers(engine.autoSettings.style === 'middle')), ...change };
+  if (change.n) prefs.set(want.middle ? 'make.middle' : 'make.lasers', want.n);
+  if (change.above != null) prefs.set('make.above', want.above);
   for (const p of engine.projectors()) rig.remove(p);
-  for (const f of laserRig(n)) rig.restore(f);
+  for (const f of laserRig(want)) rig.restore(f);
   for (const t of engine.tracks) if (t.kind === 'laser') t.target = null; // (its projectors are gone)
   views.refresh();
 }
-const acrossStage = () => { const n = prefs.get('make.lasers', 3); return LASER_COUNTS.includes(n) ? n : 3; };
 /**
  * A ready-made rig stands the way the show's style wants it. (One of the user's own stays
  * as it is. A show without lasers gets those in the middle, which that style is about;
@@ -616,8 +694,8 @@ const acrossStage = () => { const n = prefs.get('make.lasers', 3); return LASER_
  */
 function fitLasers() {
   const now = readyLasers(), middle = engine.autoSettings.style === 'middle', none = !engine.projectors().length;
-  const change = middle ? now !== 'middle' && (!!now || none) : now === 'middle';
-  if (change) setLasers(middle ? 'middle' : acrossStage());
+  const change = middle ? (now ? !now.middle : none) : !!now?.middle;
+  if (change) setLasers({ ...usualLasers(middle), ...(now && { above: now.above }) });
   return change;
 }
 /**
@@ -643,6 +721,9 @@ const showMaker = new ShowMaker(document.getElementById('overlay'), {
   onMore: () => autoDialog.open(),
 });
 
+/** Other ready-made lasers, and the Auto show for the song made again for them. */
+function changeLasers(change) { setLasers(change); if (audio.buffer && hasAutoShow()) pregenerate({ quiet: true }); else commit(); }
+
 /** From a sound file to a playing laser show. */
 async function makeSongShow(file) {
   if (!(await files.mayLeave())) return false;
@@ -651,7 +732,7 @@ async function makeSongShow(file) {
   const onRead = () => { // it is a song: now the show on screen may go
     const style = prefs.get('make.style', 'middle') === 'stage' ? 'stage' : 'middle', r = EMPTY_SHOW.room; // (not the room that is on screen now)
     const title = file.name.replace(/\.[a-z0-9]+$/i, '').trim() || 'My show';
-    files.replace({ ...structuredClone(EMPTY_SHOW), tracks: [], fixtures: laserRig(style === 'middle' ? 'middle' : acrossStage(), { width: r.w, depth: r.d, height: r.h }), settings: { ...EMPTY_SHOW.settings, house: false }, auto: { style } }, { name: title });
+    files.replace({ ...structuredClone(EMPTY_SHOW), tracks: [], fixtures: laserRig(usualLasers(style === 'middle'), { width: r.w, depth: r.d, height: r.h }), settings: { ...EMPTY_SHOW.settings, house: false }, auto: { style } }, { name: title });
     shell.setWorkspace('program');
     views.reset('program');
   };
@@ -965,6 +1046,7 @@ const files = new ShowFiles({
   onRenamed: () => showName(),
   onReplaced: () => {
     welcome.hide(); // (its song may still take a while)
+    real.stop(); // (another show: somebody has to say that it may shine, too)
     views.reset(shell.workspace); // (its room has another size)
     setAuto(false);
     showMaker.hide(); // (it belongs to the show before; makeSongShow brings it back)
@@ -1177,6 +1259,8 @@ function commands() {
   if (VideoExport.possible) add('Show', 'Save as a video…', openVideo, { words: 'export record movie film mp4 youtube share render' });
   add('Show', 'Watch full screen', () => stage.toggle(), { keys: 'F', words: 'fullscreen projector big' });
   for (const m of MOVES) add(them, `${m.label}: ${m.hint.toLowerCase()}`, onLasers((v) => v.toggleMove(m.key)), { when: lasers, words: 'move music beat effect animate' });
+  add(them, 'Trail: leave the way it came behind it, or not', onLasers((v) => v.toggleTrail()), { when: lasers, words: 'tail comet streak afterglow fade' });
+  add(them, 'Colour: several at once', onLasers((v) => v.mixColours()), { when: lasers, words: 'color mix multicolour multicolor rainbow two different' });
   LASER_COLORS.forEach((c, i) => add(them, `Colour: ${c.name.toLowerCase()}`, onLasers((v) => v.pickColor(i)), { when: lasers, words: 'color change' }));
   add('Edit', 'Undo', () => history.undo(), { keys: 'Ctrl+Z', words: 'back mistake' });
   add('Edit', 'Redo', () => history.redo(), { keys: 'Ctrl+Y' });
@@ -1215,6 +1299,7 @@ function commands() {
   add('Tools', 'Move tool', () => setTool('move'), { keys: 'X', words: 'position fixture' });
   add('Tools', 'Rotate tool', () => setTool('rotate'), { keys: 'C', words: 'turn aim fixture' });
   add('View', 'Stand in the audience', () => views.pick('audience'), { words: 'camera crowd' });
+  add('View', 'See the figures on a wall', () => views.pick('wall'), { words: 'camera wall shapes patterns what the lasers draw' });
   add('View', 'Look at the room from outside (overview)', () => views.pick('overview'), { words: 'camera' });
   add('View', 'Look from above (plan)', () => views.pick('top'), { words: 'camera top' });
   const haze = (d) => () => { atmosphere.setHaze(atmosphere.haze + d); commit(); };
@@ -1227,7 +1312,13 @@ function commands() {
   add('View', 'Show / hide the timeline or patch sheet', () => shell.togglePanel('bottom'), { words: 'panel' });
   add('View', 'Switch to Simple mode', () => shell.setPro(false), { when: () => shell.pro, words: 'easy beginner' });
   add('View', 'Switch to Pro mode', () => shell.setPro(true), { when: () => !shell.pro, words: 'advanced keyframes dmx' });
-  add('Output', 'Output settings…', () => topBar.openOutput(), { words: 'art-net sacn dmx ip real lights console' });
+  add('Output', 'Real lights…', () => lightsDialog.open(), { words: 'connect hardware usb dmx adapter enttec open dmxking cable moving head par fixture address channels plug in device art-net node' });
+  add('Output', 'Output settings…', () => topBar.openOutput(), { words: 'art-net sacn dmx ip console follow' });
+  if (real.possible) {
+    add('Output', 'Real lasers…', () => laserDialog.open(), { words: 'connect hardware projector ilda ether dream helios lasercube idn plug in device safety' });
+    add('Output', 'Real lasers on', () => switchLasers(true), { when: () => real.state === 'off', words: 'arm output' });
+    add('Output', 'Real lasers off', () => switchLasers(false), { keys: 'Esc', when: () => real.armed, words: 'stop emergency disarm' });
+  }
   add('Live', 'Blackout on / off', () => live.toggleBlackout(), { keys: 'B', words: 'dark all off' });
   add('Live', 'Auto (live) on', () => { shell.setWorkspace('live'); setAuto(true); }, { keys: 'A', when: () => !engine.auto, words: 'microphone listen dj automatic' });
   add('Live', 'Auto (live) off', () => setAuto(false), { keys: 'A', when: () => !!engine.auto });
@@ -1270,10 +1361,12 @@ function timelineKey(e, k, ctrl) {
   return true;
 }
 
+// Esc switches real lasers off, whatever else it does. (The main process listens for it as well, in case this window hangs.)
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape') real.stop(); }, true);
 window.addEventListener('keydown', (e) => { // while a video is recorded, nothing but its own buttons
   if (video.busy && !e.target.closest?.('.rec-bar')) { e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);
-const dialogs = [guide, autoDialog, settings, updates, importRigDialog, video];
+const dialogs = [guide, autoDialog, settings, updates, importRigDialog, video, laserDialog, lightsDialog, channelsDialog];
 window.addEventListener('keydown', (e) => {
   if (e.key === 'F1') { e.preventDefault(); if (!guide.isOpen) guide.open(); return; }
   if (e.key === 'Escape') { // (they do this themselves too, but not when the focus has got lost)
@@ -1408,14 +1501,16 @@ begin();
 updates.startWeekly();
 
 // ---------- Main loop ----------
-let last = performance.now(), drawn = last, sent = 0;
+let last = performance.now(), drawn = last;
 /** Real time passed: the show moves on, and what it does goes out to the lights. */
 function tick() {
   const now = performance.now(), dt = Math.min((now - last) / 1000, 0.1);
   last = now;
+  if (real.testing && !engine.projectors().includes(real.testing)) real.testing = null; // (it has been removed)
+  real.sync();
   step(dt);
-  // mirror the universes to the main process, which sends them out 40 times a second
-  if (bridge && hub.mode === 'internal' && now - sent > 15) { sent = now; bridge.pushUniverses(hub.snapshotForIpc()); }
+  real.send(now, { playing: transport.running, dark: welcome.isOpen });
+  realLights.send(now, { rest: welcome.isOpen || closing }); // (the demo behind the start screen is for the eyes only)
   return dt;
 }
 
@@ -1432,7 +1527,7 @@ function step(dt) {
   // Feed the current viewport selection to the "Selection" cue group.
   const sel = editTools.selected;
   engine.setSelection(sel ? (sel.mirror ? [sel, sel.mirror] : [sel]) : []);
-  engine.aim = sel?.laser && building() ? [sel, sel.mirror] : null; // the selected laser shows where it points
+  engine.aim = real.testing ? [real.testing] : sel?.laser && building() ? [sel, sel.mirror] : null; // the selected laser shows where it points
   engine.beatOffset = transport.beatOffset || 0;
   if (engine.auto) {
     // live Auto: hear the song or the sound input; follow the song's beat while it plays

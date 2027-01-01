@@ -505,6 +505,18 @@ input.switch:checked::after { transform: translateX(12px); background: var(--on-
 .tb-output .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; }
 .tb-output.listening .dot { background: var(--warn); }
 .tb-output .ip { color: var(--text-3); }
+/* the switch for real lasers: red while they are on */
+.tb-las { display: inline-flex; height: 28px; border: 1px solid var(--line-2); border-radius: 14px; overflow: hidden; }
+.tb-las[hidden] { display: none; }
+.tb-las button { display: inline-flex; align-items: center; gap: 7px; border: 0; background: transparent; color: var(--text-2); font-size: 12px; cursor: pointer; white-space: nowrap; padding: 0 4px 0 10px; }
+.tb-las button + button { padding: 0 7px 0 3px; }
+.tb-las button:hover { background: var(--bg-3); color: var(--text-1); }
+.tb-las .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); flex: none; }
+.tb-las[data-state="on"], .tb-las[data-state="trouble"] { background: var(--danger); border-color: var(--danger); }
+.tb-las[data-state="on"] button, .tb-las[data-state="trouble"] button { color: var(--on-accent); font-weight: 600; }
+.tb-las[data-state="on"] button:hover, .tb-las[data-state="trouble"] button:hover { background: rgba(0, 0, 0, 0.15); }
+.tb-las[data-state="on"] .dot { background: var(--on-accent); }
+.tb-las[data-state="trouble"] .dot { background: var(--warn); }
 .tb-search {
   height: 28px;
   display: inline-flex;
@@ -1626,8 +1638,8 @@ label.st-line { cursor: pointer; }
 .vo-make .mk-l { font-size: 12px; color: var(--text-2); margin-left: 4px; }
 .vo-make select { height: 28px; }
 .vo-views > button { padding: 0 9px; }
-@container center (max-width: 960px) { .vo-make .mk-t { display: none; } .vo-make.many > span.mk-l:first-of-type { display: none; } }
-@container center (max-width: 800px) { .vo-views > button span, .vo-make .mk-t, .vo-make .mk-l { display: none; } }
+@container center (max-width: 1040px) { #overlay > .vo-make { column-gap: 4px; padding: 7px; } .vo-make .mk-t, .vo-make .mk-l { display: none; } } /* (on one line in a usual window; every control says what it is when pointed at) */
+@container center (max-width: 800px) { .vo-views > button span { display: none; } }
 #center { container: center / size; }
 
 /* context menus */
@@ -1666,3 +1678,67 @@ body.stage .stage-hint { display: block; }
 body.stage-rest .stage-hint { opacity: 0; }
 body.stage.stage-rest #center::after { display: none; } /* (BLACKOUT is for whoever pressed it) */
 body.stage-rest #center { cursor: none; }
+
+/* "Real lasers" */
+.ad.rl { width: min(700px, calc(100vw - 32px)); top: 7vh; max-height: 86vh; }
+.rl-found { list-style: none; margin: 0 0 8px; padding: 0; }
+.rl-found li { display: flex; align-items: center; gap: 10px; padding: 5px 2px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+.rl-found .grow { flex: 1; }
+.rl-look { display: flex; align-items: center; gap: 10px; }
+.rl-spin { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid var(--line-2); border-top-color: var(--accent); animation: rl-turn 0.9s linear infinite; }
+@keyframes rl-turn { to { transform: rotate(360deg); } }
+.rl-help > summary { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-2); cursor: pointer; list-style: none; }
+.rl-help > summary::-webkit-details-marker { display: none; }
+.rl-help[open] > summary .ico { transform: rotate(90deg); }
+.rl-help > div { padding: 6px 0 4px 18px; }
+.rl-list { display: flex; flex-direction: column; gap: 6px; }
+.rl-row { border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-2); }
+.rl-row.open { border-color: var(--line-2); }
+.rl-line { display: grid; grid-template-columns: 10px minmax(90px, 1fr) minmax(120px, 190px) minmax(70px, 1.1fr) auto auto; align-items: center; gap: 10px; padding: 7px 10px; }
+.rl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.rl-line select { width: 100%; }
+.rl-say { color: var(--text-2); line-height: 1.3; }
+.rl-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--bg-3); border: 1px solid var(--line-2); }
+.rl-dot[data-state="ready"], .rl-dot[data-state="dark"] { background: var(--ok); border-color: var(--ok); }
+.rl-dot[data-state="on"] { background: var(--danger); border-color: var(--danger); box-shadow: 0 0 0 3px var(--danger-soft); }
+.rl-dot[data-state="lost"], .rl-dot[data-state="fault"] { background: var(--warn); border-color: var(--warn); }
+.rl-dot[data-state="looking"] { background: transparent; border-color: var(--warn); }
+.rl-set { padding: 4px 12px 12px 30px; border-top: 1px solid var(--line); }
+.rl-set .prop { grid-template-columns: 130px minmax(0, 1fr); }
+.rl-set .prop .val { width: 62px; }
+.rl-hang { flex-wrap: wrap; }
+.rl-note { margin: 2px 0 8px; line-height: 1.4; }
+.rl-safe .ico { color: var(--warn); }
+.rl-switch { min-width: 130px; justify-content: center; }
+.rl-switch:not(:disabled) { border-color: var(--danger); color: var(--danger-hi); }
+.rl-switch.on { background: var(--danger); color: var(--on-accent); font-weight: 600; }
+.btn[data-act="test"][aria-pressed="true"] { background: var(--accent-soft, var(--bg-3)); border-color: var(--accent); color: var(--text-1); }
+
+/* "The channels of your light" */
+.ad.ch { width: min(560px, calc(100vw - 32px)); top: 7vh; max-height: 86vh; }
+.ch-tab { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 12.5px; }
+.ch-tab td { padding: 3px 6px 3px 0; }
+.ch-tab .n { width: 26px; text-align: right; color: var(--text-3); font: 12px var(--mono); }
+.ch-tab select { width: 100%; }
+.ch-tab td:last-child { width: 78px; }
+.ch-tab input { width: 70px; }
+.ad.ch #ch-name { flex: 1; min-width: 0; }
+.ad.ch .st-row .grow { flex: 1; }
+.ch-turn { display: grid; grid-template-columns: auto auto; gap: 8px 18px; justify-content: start; align-items: center; font-size: 12.5px; color: var(--text-2); }
+.ch-turn input[type="number"] { width: 70px; }
+.ad.ch h3 { margin: 14px 0 8px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+
+/* "Real lights" */
+.ad.rd { width: min(620px, calc(100vw - 32px)); }
+.rd-usb { display: grid; grid-template-columns: 10px minmax(160px, 260px) minmax(0, 1fr); align-items: center; gap: 10px; margin-bottom: 8px; }
+.rd-tab { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.rd-tab td { padding: 5px 8px 5px 0; border-top: 1px solid var(--line); vertical-align: middle; }
+.rd-tab .rd-n { width: 54px; text-align: right; font: 600 16px var(--mono); color: var(--text-1); }
+.rd-tab .nm { display: flex; align-items: center; gap: 6px; font-weight: 500; }
+.rd-tab .act { width: 1px; white-space: nowrap; }
+.rd-tab .act .btn + .btn { margin-left: 6px; }
+.rd-sparks { align-items: flex-start; margin-top: 14px; line-height: 1.45; }
+.rd-sparks .switch { flex: none; margin-top: 2px; }
+.rd-two { display: flex; flex-wrap: wrap; gap: 6px; }
+.popover .rd-two { margin-top: 10px; }
+.tb-output.lost .dot { background: var(--warn); }

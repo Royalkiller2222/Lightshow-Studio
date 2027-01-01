@@ -1,6 +1,6 @@
 // The top bar: project name, file + undo actions, workspace tabs, transport
-// (play / stop / time / BPM), Simple-Pro switch, the output status pill (opens
-// the Art-Net / sACN settings), command search, Settings (the gear) and help.
+// (play / stop / time / BPM), the switch for real lasers (once one is connected),
+// Simple-Pro switch, the output status pill (opens the Art-Net / sACN settings), command search, Settings (the gear) and help.
 // It owns no state of its own — it reads the transport/shell and calls back
 // into the app.
 
@@ -17,15 +17,17 @@ export class TopBar {
    *   transport, shell,
    *   getDuration(): seconds shown after the playhead time,
    *   actions: { open, save, undo, redo, search, setBpm(v), tempoHalf, tempoDouble, playPause, stop, welcome, tour, guide, settings },
-   *   output: { get(): {mode, artnetIp, sacn}, set(patch) }
+   *   output: { get(): {mode, artnetIp, sacn}, set(patch), usb: UsbOutput or null, open(): "Real lights" },
+   *   lasers: { possible, state(): 'none' | 'off' | 'on' | 'trouble', toggle(), open() }
    */
-  constructor(root, { transport, shell, getDuration, actions, output }) {
+  constructor(root, { transport, shell, getDuration, actions, output, lasers }) {
     this.root = root;
     this.transport = transport;
     this.shell = shell;
     this.getDuration = getDuration;
     this.actions = actions;
     this.output = output;
+    this.lasers = lasers;
     this._last = { time: '', dur: '', playing: null };
 
     const tabs = WORKSPACES.map((w) => `
@@ -59,6 +61,10 @@ export class TopBar {
         </div>
       </div>
       <span class="tb-flex"></span>
+      <div class="tb-las" data-role="lasers" hidden>
+        <button type="button" data-act="lasers"><span class="dot"></span><span data-role="las-label"></span></button>
+        <button type="button" data-act="laserSetup" title="Real lasers: which, and where they may shine" aria-label="Real lasers">${icon('chev-down', 'sm')}</button>
+      </div>
       <div class="seg" role="group" aria-label="Interface detail">
         <button type="button" data-mode="simple" title="Simple: just the essentials">Simple</button>
         <button type="button" data-mode="pro" title="Pro: every control; advanced ones sit under 'More'">Pro</button>
@@ -85,6 +91,8 @@ export class TopBar {
       if (mode) { shell.setPro(mode.dataset.mode === 'pro'); return; }
       const act = e.target.closest('[data-act]')?.dataset.act;
       if (act === 'play') actions.playPause();
+      else if (act === 'lasers') lasers.toggle();
+      else if (act === 'laserSetup') lasers.open();
       else if (act === 'stop') actions.stop();
       else if (act && actions[act]) actions[act]();
     });
@@ -103,7 +111,18 @@ export class TopBar {
     this.syncShell();
     this.syncBpm();
     this.syncOutput();
+    this.syncLasers();
     this._syncPlay();
+  }
+
+  /** The switch for real lasers: there once one is connected. */
+  syncLasers() {
+    const s = this.lasers?.state() || 'none', box = this.$('[data-role="lasers"]'), b = this.$('[data-act="lasers"]'), on = s === 'on' || s === 'trouble';
+    box.hidden = s === 'none';
+    box.dataset.state = s;
+    this.$('[data-role="las-label"]').textContent = on ? 'Lasers ON' : 'Lasers off';
+    b.setAttribute('aria-pressed', String(on));
+    b.title = on ? `The real lasers are on${s === 'trouble' ? ', but not all of them draw: the arrow shows why' : ''}. Click or Esc: off.` : 'Switch the real lasers on';
   }
 
   // ---------------------------------------------------------------- output
@@ -119,7 +138,8 @@ export class TopBar {
         </select></span></label>
         <label class="prop"><span class="name">sACN (E1.31)</span><span class="ctl"><input type="checkbox" class="switch" data-out="sacn" /><span class="muted small">also send multicast</span></span></label>
       </div>
-      <p data-role="out-note"></p>`;
+      <p data-role="out-note"></p>
+      <div class="rd-two"><button type="button" class="btn sm" data-out="lights">Real lights…</button>${this.lasers?.possible ? '<button type="button" class="btn sm" data-out="lasers">Real lasers…</button>' : ''}</div>`;
     this.outBox = box;
     const commitIp = () => {
       const ip = box.querySelector('[data-out="ip"]').value.trim() || '127.0.0.1';
@@ -130,20 +150,23 @@ export class TopBar {
     box.querySelector('[data-out="ip"]').addEventListener('keydown', (e) => { if (e.key === 'Enter') commitIp(); });
     box.querySelector('[data-out="mode"]').addEventListener('change', (e) => { this.output.set({ mode: e.target.value }); this.syncOutput(); });
     box.querySelector('[data-out="sacn"]').addEventListener('change', (e) => { this.output.set({ sacn: e.target.checked }); this.syncOutput(); });
+    box.querySelector('[data-out="lights"]').addEventListener('click', () => { this.outPop.close(); this.output.open(); });
+    box.querySelector('[data-out="lasers"]')?.addEventListener('click', () => { this.outPop.close(); this.lasers.open(); });
     this.outPop = new Popover(this.$('[data-role="output"]'), box, { label: 'Output settings', onOpen: () => this.syncOutput() });
   }
 
   syncOutput() {
     const o = this.output.get();
     const pill = this.$('[data-role="output"]');
-    const external = o.mode === 'external';
+    const external = o.mode === 'external', { usb } = this.output, adapter = !external && usb?.link ? usb.state : null, near = o.artnetIp === '127.0.0.1';
     pill.classList.toggle('listening', external);
-    // Simple does without this, unless a console is in charge: then the way back must be in sight
-    pill.classList.toggle('pro', !external);
+    pill.classList.toggle('lost', adapter === 'lost' || adapter === 'looking');
+    // Simple does without this, unless a console is in charge (then the way back must be in sight) or real lights are connected
+    pill.classList.toggle('pro', !external && !adapter);
     this.outBox.querySelector('[data-role="out-pro"]').classList.toggle('pro', !external);
-    this.$('[data-role="out-label"]').textContent = external ? 'Following console' : (o.sacn ? 'Art-Net + sACN' : 'Art-Net');
-    this.$('[data-role="out-ip"]').textContent = external ? 'universe 1' : o.artnetIp;
-    pill.title = external
+    this.$('[data-role="out-label"]').textContent = external ? 'Following console' : adapter ? `USB adapter${near ? '' : ' + Art-Net'}` : (o.sacn ? 'Art-Net + sACN' : 'Art-Net');
+    this.$('[data-role="out-ip"]').textContent = external ? 'universe 1' : adapter ? (adapter === 'on' ? '' : 'not connected') : o.artnetIp;
+    pill.title = adapter ? `Real lights on a USB-DMX adapter${adapter === 'on' ? '' : `. ${usb.trouble}`} — click to change` : external
       ? 'Listening for a console on Art-Net universe 1 — click to change'
       : `Sending universe 1 at 40 Hz to ${o.artnetIp}${o.sacn ? ' (+ sACN)' : ''} — click to change`;
     const b = this.outBox;
@@ -153,7 +176,7 @@ export class TopBar {
     b.querySelector('[data-out="sacn"]').checked = !!o.sacn;
     b.querySelector('[data-role="out-note"]').textContent = external
       ? 'Your console drives the 3D fixtures over Art-Net universe 1. The timeline is paused while following.'
-      : 'This drives real lights (moving heads, PARs, sparks…). Laser clips are drawn in the 3D view only: they aren\'t sent to real lasers. Use 127.0.0.1 to watch the output in QLC+ on this computer, your node\'s IP for a real rig, or x.x.x.255 to broadcast. Windows Firewall must allow the app.';
+      : '127.0.0.1 is this computer (to watch the output in QLC+, say); for a real rig the address of your Art-Net box, or x.x.x.255 for everything in the network. Windows Firewall must allow the app.';
   }
 
   // ------------------------------------------------------------------ help
@@ -172,7 +195,7 @@ export class TopBar {
       <div class="help-keys">
         ${part('Anywhere', k('Space', 'Play / pause') + k('F', 'Watch full screen') + k('Ctrl+K', 'Search every command')
     + k('Ctrl+Z', 'Undo') + k('Ctrl+Y', 'Redo') + k('Ctrl+S', 'Save the show') + k('Ctrl+O', 'Open a show') + k('Ctrl+,', 'Settings')
-    + k('Ctrl+1', 'Build (2: Program, 3: Live)') + k('B', 'Blackout on / off'))}
+    + k('Ctrl+1', 'Build (2: Program, 3: Live)') + k('B', 'Blackout on / off') + (this.lasers?.possible ? k('Esc', 'Real lasers off, at any time') : ''))}
         ${part('Live', k('1', 'Jump to section 1 (… 9)') + k('←', 'Previous / next section (→)') + k('A', 'Auto on / off'))}
         ${part('Program', k('←', 'A beat back or on (→); Shift: a bar') + k('Ctrl+C', 'Copy the selected clips') + k('Ctrl+V', 'Paste at the playhead')
     + k('Ctrl+D', 'Duplicate') + k('S', 'Split at the playhead') + k('L', 'Loop the selection or section') + k('M', 'Add a marker at the playhead') + k('Ctrl+wheel', 'Zoom the timeline'))}

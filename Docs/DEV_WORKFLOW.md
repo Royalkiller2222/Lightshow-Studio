@@ -14,6 +14,9 @@ actually works, plus the gotchas that will burn an hour if you don't know them.
      sections, bells and drops are known exactly. Use it for anything that listens.
    - `node --test test/auto.test.mjs` runs one file. **Run `npm test` as a whole with no copy of
      the app open:** the DMX test uses Art-Net's port (UDP 6454).
+   - `test/lib/lasers.mjs` and `adapters.mjs` are made-up laser interfaces and USB-DMX
+     adapters: they check what they are sent the way the real thing would (buffers that run dry,
+     a pause cut short). Extend *them* when a document says something they don't check yet.
    - For a quick question a throwaway script is fine; keep it outside the repo and import the
      modules by `file:///` URL.
 
@@ -84,6 +87,19 @@ below. (`demo` instead of a file: the demo's song; a third argument like `0-40,6
 those seconds.) Look at it before and after every change to `auto/burst.js`, and on several
 kinds of music: holes, twenty times the same thing, and hits beside the sound are plain to
 see there and in no number.
+
+### Real devices, without any
+There is no laser or light here. What has been checked, and how to do it again:
+- **Protocols:** `test/real.test.mjs`, `test/lights.test.mjs`, against made-up devices on the
+  loopback. In the running app: start `etherDream({ tcp: 7765, udp: 7654 })` and the others from
+  `test/lib/lasers.mjs` in the script, type 127.0.0.1 under "It isn't in the list?", connect,
+  switch on, and compare what they were sent with `projector.laser.frame`.
+- **USB-DMX in the app:** a copy of the app whose worker imports a made-up `navigator.serial`
+  first (a `proAdapter()` with a `getInfo`). Art-Net: listen on 127.0.0.2, the app itself has
+  the port on the others.
+- **Never open a serial port nobody has chosen,** also not to test: you don't know what hangs on
+  it.
+- **Say what wasn't tried:** everything that needs the real thing.
 
 ### Measuring sound and light
 - **Is a video in sync?** Play it in a bare Electron window and compare the moments the

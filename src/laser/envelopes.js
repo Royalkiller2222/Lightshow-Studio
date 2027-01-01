@@ -17,7 +17,8 @@ function fmtPct(v) { return `${Math.round(v * 100)}%`; }
  * only formatted for display (degrees), so saved projects need no migration.
  * `adv` parameters sit under "More" in Pro and are hidden in Simple; the
  * plain-language labels are what the inspector shows (Rotation = BEYOND's
- * Rotation Z, Tilt X/Y = its 3D Rotation X/Y). Flow — how fast a pattern that
+ * Rotation Z, Tilt X/Y = its 3D Rotation X/Y). Trail: how long the light that moves
+ * leaves its way behind it (TRAIL_SECONDS). Flow — how fast a pattern that
  * moves by itself runs — is counted from the song's first bar, so it can't be
  * keyframed (`noKey`: a changing speed would make the pattern jump).
  */
@@ -29,11 +30,16 @@ export const LASER_PARAMS = [
   { key: 'posY', label: 'Up / down', min: -1, max: 1, step: 0.01, fmt: fmtNum },
   { key: 'color', label: 'Colour', kind: 'color' },
   { key: 'brightness', label: 'Brightness', min: 0, max: 1, step: 0.01, fmt: fmtPct },
+  { key: 'trail', label: 'Trail', min: 0, max: 1, step: 0.05, fmt: (v) => (v < 0.025 ? 'none' : fmtPct(v)) },
   { key: 'rotX', label: 'Tilt X', min: -Math.PI, max: Math.PI, step: DEG, fmt: fmtDeg, adv: true },
   { key: 'rotY', label: 'Tilt Y', min: -Math.PI, max: Math.PI, step: DEG, fmt: fmtDeg, adv: true },
   { key: 'points', label: 'Visible points', min: 0.02, max: 1, step: 0.01, fmt: fmtPct, adv: true },
   { key: 'scan', label: 'Scan rate', min: 0.1, max: 1, step: 0.01, fmt: fmtPct, adv: true },
 ];
+
+/** How long the light stays visible behind what moves, at Trail 100 %. */
+export const TRAIL_SECONDS = 0.8;
+export const trailSeconds = (v) => TRAIL_SECONDS * Math.min(1, Math.max(0, v)) ** 1.4;
 
 export const PARAM_BY_KEY = Object.fromEntries(LASER_PARAMS.map((p) => [p.key, p]));
 
@@ -156,8 +162,8 @@ export function sortKeys(env) {
 
 /**
  * Sanitised copy of a `cue.anim`, for loading and for saving: unknown params and
- * malformed keys are dropped, times clamped, keys sorted, params always in the
- * same order. Returns undefined when nothing is left.
+ * malformed keys are dropped, times and values brought into their range, keys sorted,
+ * params always in the same order. Returns undefined when nothing is left.
  */
 export function loadAnim(anim) {
   if (!anim || typeof anim !== 'object') return undefined;
@@ -170,7 +176,7 @@ export function loadAnim(anim) {
       : Number.isFinite;
     const keys = env.keys
       .filter((k) => k && Number.isFinite(k.t) && okV(k.v))
-      .map((k) => ({ t: Math.min(1, Math.max(0, k.t)), v: clone(k.v) }));
+      .map((k) => ({ t: Math.min(1, Math.max(0, k.t)), v: spec.kind === 'color' ? k.v.map((x) => Math.min(1, Math.max(0, x))) : Math.min(spec.max, Math.max(spec.min, k.v)) }));
     if (!keys.length) continue;
     out[key] = { ease: EASES.some((e) => e.key === env.ease) ? env.ease : 'linear', keys };
     sortKeys(out[key]);

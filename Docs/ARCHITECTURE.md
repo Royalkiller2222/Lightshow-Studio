@@ -64,13 +64,20 @@ model. (A *cue* in the code is a **clip** in the app and the guide.)
   `LightshowStudio-Setup-x.y.z.exe` to `%TEMP%\LightshowStudio-update\` (progress
   events, size + SHA-256 check); `update:install` runs it detached and quits.
   The renderer never passes a URL or path. `ui/Updates.js` decides when.
+- **Real lasers on the network** (`laser-io.js`, main process): finds Ether Dream, IDN and
+  LaserCube, and keeps those in use fed with points out of `src/laser/stream.js`, which it
+  imports (the one ES module the main process uses). Started when the page first asks.
 - **Preload** (`preload.js`): `contextBridge` exposes `window.dmxBridge`
-  (`pushUniverses`, `setConfig`, `onArtNetIn`), `window.appBridge`
+  (`pushUniverses`, `setConfig`, `onArtNetIn`), `window.laserBridge` (`look`, `ask`, `use`,
+  `arm`, `pictures`, `onState`), `window.appBridge`
   (`version`, `checkForUpdates`, `downloadUpdate`, `cancelDownload`,
-  `onUpdateProgress`, `installUpdate`, `setBackground`), `window.showBridge` (open,
+  `onUpdateProgress`, `installUpdate`, `onBye`, `setBackground`), `window.showBridge` (open,
   save, recent, safety copy, songs) and `window.videoBridge` (`begin`, `write`, `end`,
   `show`). The only renderer↔main channels. Every one is optional in the page, so it also
   runs in a plain browser.
+- **Two workers for USB:** `laser/usb-worker.js` (WebUSB, Helios) and
+  `dmx/usb-dmx-worker.js` (Web Serial, USB-DMX adapters). Each starts when it is needed;
+  which devices the page may open is decided in `main.js`.
 - **Renderer** (`src/app.js` + modules): the 3D scene, show engine, timeline,
   placement tools, UI. This is where almost everything lives.
 - **`dmx-io.js`**: pure Node `dgram` Art-Net/sACN senders + Art-Net receiver.
@@ -84,6 +91,7 @@ at any moment (a video):
 ```
 animate()                     // every display frame; does nothing while a video is made
   tick()                      // real time passed
+    real.sync()               //   what the real lasers ask for (guard line, speed) → projectors
     step(dt)                  //   the show moves on:
       transport.loopEnd = last clip end      // no track: free-run loops over the show
       transport.update(dt)                   // the clock (audio.currentTime, or free)
@@ -93,7 +101,9 @@ animate()                     // every display frame; does nothing while a video
         ├─ fixture cues → sink → _flush() merges into the UniverseHub
         └─ laser cues   → _renderLaser(): moment(cue) = envelopes + moves + flow + fades
                           → buildFrame() → each projector's LaserRig
-    bridge.pushUniverses(hub.snapshotForIpc())   // at most every 15 ms
+    real.send(now)            //   the picture each real laser shows in a moment: engine.ahead()
+                              //   → tracePath() → pack() → laserBridge / the USB worker
+    realLights.send(now)      //   the universes → main process, one of them → the USB adapter
   sharp.frame(ms)             // how sharp to draw (viz/Sharpness.js)
   timeline / inspectors / top bar / overlay / live .frame()   // only touch the DOM on change
   views.update(dt); resize()
@@ -130,9 +140,10 @@ src/
   core/
     Rig.js               Fixtures + patch: spawn (free spot, free addresses, name),
                          place (mirror pairs), remove, restore, labelOf, clear.
-    rigs.js              Ready-made laser rigs: laserSpots(n, room) across the stage,
-                         middleSpots(room) close together in front of you, matchSpots()
-                         tells which one it is; voicesOf() / rayTracks(): which lasers
+    rigs.js              Ready-made laser rigs for 1, 2, 3, 4 or 6: laserSpots(n, room, above)
+                         across the stage, middleSpots(room, {n, above}) close together in
+                         front of you, into the audience or above people; matchSpots()
+                         tells which one it is ({ n, middle, above }); voicesOf() / rayTracks(): which lasers
                          draw together in Auto's rays
                          (is this one of ours?), stageSides(xs) → which lasers
                          are left, right and middle. Pure.
@@ -155,7 +166,8 @@ src/
     Welcome.js           The start screen: a song, recent shows, demo, empty,
                          open; Simple or Pro. Calls back; app.js does the work.
     ShowMaker.js         The bar over the 3D view after "Make a show from a song":
-                         mood, energy, lasers, new take.
+                         where the lasers stand, how many, into the audience or above
+                         people, mood, energy, new take.
     ViewportOverlay.js   Views, tools, atmosphere sliders, flat laser preview,
                          sparks button, camera hint, empty-room note.
     Stage.js             Full screen: only the show, with a hint that fades.
@@ -202,6 +214,11 @@ src/
                          engine.songMap).
     Tour.js              5-step spotlight tour (TOUR_STEPS: target selector,
                          workspace, panel to open); restores the workspace.
+    LaserDialog.js       "Real lasers": interfaces found, which laser of the show is which,
+                         where each may shine, test picture, on / off. Works on RealLasers.
+    LightsDialog.js      "Real lights": the USB adapter, Art-Net, every light with its address
+                         (and switches), Flash, sparks allowed. Works on RealLights.
+    ChannelsDialog.js    "The channels of your light": the DMX table of a real one.
     SettingsDialog.js    Settings (gear, Ctrl+,): Theme cards + Custom colour
                          pickers (live), start screen, Simple/Pro + Reset panels,
                          Sharpness, Sound delay, Updates.
@@ -217,15 +234,23 @@ src/
     dom.js / overlays.js Helpers (esc, fmtTime, colour, prefs, more()); popovers,
                          right-click menus (menu()), questions (ask()), toasts.
 
-  dmx/UniverseHub.js     Single source of truth. get/setChannel(16), applyExternal,
+  dmx/
+    UniverseHub.js       Single source of truth. get/setChannel, applyExternal,
                          snapshotForIpc, clearUnowned. 1-based addresses.
+    RealLights.js        What real lights get of it: nothing while they rest, no sparks
+                         nobody allowed; switches(address). Pure.
+    UsbOutput.js         The USB adapter in use, as the page sees it (prefs output.usb).
+      + usb-dmx-worker.js  …its thread: what is plugged in, the chosen one opened again.
+    usb-dmx.js           UsbDmx: asks an adapter who it is, then speaks Pro (messages) or
+                         makes the signal itself (Open). Pure; `port` is a SerialPort.
 
   fixtures/
     Fixture.js           Base: hub read helpers (ch/attr by name), position/rotation
                          get/set (_rotObject), mirror link, pickRoot.
     FixtureProfile.js    Channel layout as data + built-in profiles
                          (MovingHeadRGB, ColdSpark2, LedParRGB, BattenRGB,
-                         PixelBarRGB, LaserRGB, PodiumProp).
+                         PixelBarRGB, LaserRGB, PodiumProp). And a real light's own:
+                         channelJobs(), normalizeChannels(), ownProfile().
     registry.js          type key -> factory (the add/place/load seam).
     MovingHead / LedPar / Batten / PixelBar / LaserProjector / ColdSpark / Podium
                          Each builds its own geometry, reads attrs, has dispose().
@@ -241,7 +266,8 @@ src/
                          shared hazeUniform, roomUniform. (See "beam trap".)
     SpotPool.js          Real spotlights, shared by the fixtures (at most 16).
     Bloom.js             Bloom + Finish: the glow, tone mapping, sRGB.
-    Views.js             Audience / Overview / Top, following the task.
+    Views.js             Audience / Overview / Top, following the task; Wall: the figures
+                         of lasers that stand together.
     Sharpness.js         Fewer pixels on a slow computer. Pure.
     Room.js              Parametric venue (back-face box + floor grid at 0.5 m).
     HouseLight.js        Toggleable flood + the work light in Build.
@@ -367,7 +393,8 @@ src/
                          setImported/addImported/removeImported,
                          onPatternsChanged), patternStrokes(), drawPatternThumb().
     frame.js             LaserFrame + buildFrame(f, pattern, values, output): what a
-                         projector draws, as pieces and dots; galvoMap();
+                         projector draws, as pieces and dots, its trail, and how bright one
+                         scanner can make all that (cost, thin); galvoMap();
                          drawFrame() (flat) / drawAerial() (as seen in haze) /
                          drawFront() (rays, seen from in front) on a canvas. Pure.
     moves.js             MOVES: "Move with the music"; applyMoves(), newMove(),
@@ -386,8 +413,19 @@ src/
                          fallbackLaser.
     palettes.js          Preset palettes, LASER_COLORS (the ready colours),
                          colorRef normalising, paletteColor() (pick / beat cycle
-                         + fade / blend from one into another through the clip),
-                         projector output defaults. Pure.
+                         + fade / blend from one into another through the clip / mix:
+                         several at once), projector output defaults. Pure.
+    galvo.js             What mirrors can do: the price of a ray, a line, a jump in points;
+                         angles (mirrorsFor, placeOf); guardLine() / lift(): the line no
+                         light goes below; route(): which thing next. Pure.
+    scan.js              tracePath(): the way one beam takes through a frame; pack(): the
+                         same for one projector (angles, colours, limits). Pure.
+    stream.js            PointStream: the endless row of points, and the last check of what
+                         may shine. Used by the main process and the USB worker. Pure.
+    RealLasers.js        Which real laser draws what which one in the room does, its
+                         settings (prefs lasers.links / .sets), on / off, sending.
+    usb.js               The Helios interfaces, as RealLasers wants them
+      + usb-worker.js    …on a thread of their own, with helios.js (the protocol).
 
   placement/
     PlacementController.js  Drag-in placement (HTML5 DnD) + ghost preview + snap +
@@ -398,11 +436,15 @@ src/
 
   patch/
     Patch.js             Patch registry (entries, rename, repatch, collisions,
-                         nextFree across universes, batch, clear).
+                         nextFree across universes, line (new addresses in a row),
+                         refresh, batch, clear).
 
 test/                    `npm test` (= node --test).
   artnet-roundtrip.js    DMX over the loopback, several universes; sACN packets.
-  auto / lasers / song / show / view / mp4 / import / guide .test.mjs
+  real.test.mjs          Real lasers: the way through a picture, the guard line, every
+                         protocol against made-up projectors (lib/lasers.mjs).
+  lights.test.mjs        USB-DMX against made-up adapters (lib/adapters.mjs), what goes out.
+  auto / rays / lasers / song / show / view / mp4 / import / guide / updater .test.mjs
                          Auto on songs with known answers, patterns + frames +
                          moves, tempo, show files + undo + clip editing,
                          sharpness, the MP4's boxes, QLC+ and xLights files, the
@@ -416,7 +458,7 @@ tools/                   For working on the app; not in the installer.
   ray-picture.mjs        An Auto show "from the middle" as one picture of its movement.
 
 guide/
-  README.md, 01-…13-*.md, how-do-i.md, video.md
+  README.md, 01-…13-*.md, how-do-i.md, video.md, real-lasers.md, real-lights.md
                          The user guide (shown on GitHub and by ui/GuideReader.js).
                          README's links set the page order; img/ holds the
                          screenshots. Shipped in the installer (package.json
@@ -459,33 +501,36 @@ LTP colour+position (see DESIGN_DECISIONS).
 
 ### Laser cue (`kind: 'laser'`)
 `{ pattern, params, anim?, moves?, colorRef?, text?, fps? }`. `params` are BEYOND's **7 Key
-Effects as static values** plus Flow: `{ size, rotX, rotY, rotZ, posX, posY, color[3],
-brightness, points, scan, flow }` (rotation in radians). Ranges/labels live in
+Effects as static values** plus Flow and Trail: `{ size, rotX, rotY, rotZ, posX, posY,
+color[3], brightness, points, scan, flow, trail }` (rotation in radians). Ranges/labels live in
 `LASER_PARAMS` (`envelopes.js`).
 
 What it looks like at one instant (`engine.moment()`), in this order:
 1. **Values:** `resolveLaserParams(cue, u)` — `params`, with keyframes over them.
-2. **Colour:** `colorRef` — `null` (own colour) or `{palette, mode:'pick'|'cycle', index,
-   every, fade}`; a cycle steps on song beats.
+2. **Colour:** `colorRef` — `null` (own colour) or `{palette, mode:'pick'|'cycle'|'blend'|
+   'mix', index, every, fade, to?, of?}`; a cycle steps on song beats, a mix gives the parts of
+   the pattern the colours `of`.
 3. **Moves:** `applyMoves(cue.moves, values, beat, levels)` —
    `{ pulse: { amount, every }, spin: { every, dir }, follow: { amount, to }, … }`, on the
    song's beat (`(time − beatOffset)·bpm/60`).
 4. **Fades** (`fadeAt`) and the masters scale the brightness (and size).
 5. **The pattern's strokes** at `flow × beats`, or an imported pattern's frame at
    `(t − start)·fps`.
+6. **The trail:** the same, at a few instants before.
 
 Then `buildFrame()` applies visible points, spin, size, tilt and position, and the
 projector's own output (flip/size, then offset; `limit`), and cuts it into pieces and dots
 for `LaserRig`. Imported patterns carry a colour per point, multiplied by the cue's.
 
-- `pattern` → `patterns.js`: 42 built-ins `{key,label,group,strokes,flow?,opens?}` in five
+- `pattern` → `patterns.js`: 56 built-ins `{key,label,group,strokes,flow?,opens?,part?}` in six
   groups, each a list of **strokes** (polylines; a stroke of one point is a beam) in
   -1..1. `text` (`text:true`) draws `cue.text` in a 14-segment font. **Imported** ILDA
   patterns (`group:'imported'`, `colored:true`) have `frames`, `fps` and `data` (base64);
   they live in a module-level registry the show owns (`setImported` on load).
   `engine.patternUsers(key)` guards removing a pattern cues still use.
 - **Projectors.** Every fixture with `.laser` is one (`fx.laser` = its LaserRig,
-  `fx.laserOut` = `{size,posX,posY,flipX,flipY,limit}`). A laser track's `target` is `null`
+  `fx.laserOut` = `{size,tall,posX,posY,flipX,flipY,limit}`; `fx.real` = what the real laser
+  behind it asks for, never saved). A laser track's `target` is `null`
   (all projectors) or an array of fixtures. `_renderLaser` gives each projector the **top
   active audible cue among the tracks targeting it** (lane 0 wins; within a track the one
   that started later). With no projectors in the rig, `engine.fallbackLaser` (standalone,
@@ -519,7 +564,8 @@ cue.anim = {
 { app:'lightshow-studio', version:5,
   room:{w,d,h},
   settings:{ bpm, beatOffset, tempoByHand?, haze, brightness, house: true|false|'task' },
-  fixtures:[ { type, universe, startAddress, label, pos:[x,y,z], rot:[x,y,z], mirror:index|null, laser?:output } ],
+  fixtures:[ { type, universe, startAddress, label, pos:[x,y,z], rot:[x,y,z], mirror:index|null, laser?:output,
+              channels?:{ name, list:[[job]|['fixed',value]…], pan?, tilt?, panBack?, tiltBack? } } ],
   tracks:[ { id, name, kind, groupId, mute, solo, open, target?:[fixtureIndex…]|null, auto?:'song|seconds'|true } ],
   palettes:[ { id, name, colors:[[r,g,b]…] } ],
   patterns:[ { key:'ild:…', name, fps, data:base64 } ],
@@ -550,6 +596,7 @@ settings, and stops the transport. It is also where a file's values are checked:
 gets past it is a number in range, a known choice or a text (DESIGN_DECISIONS "A show file
 is a stranger's text"). Undo/redo snapshot this same JSON but pass
 `{ undo: true }`: the playhead stays and tracks and cues get their ids back, so the
-selection and the open inspector survive Ctrl+Z. Output settings (Art-Net IP, sACN), the
-theme, sharpness and sound delay are per-computer preferences, not part of the show file.
+selection and the open inspector survive Ctrl+Z. Output settings (Art-Net IP, sACN, the USB
+adapter, **everything about real lasers**), the theme, sharpness and sound delay are
+per-computer preferences, not part of the show file.
 Where each song lives on this PC is kept by `show-files.js`, outside the show.
