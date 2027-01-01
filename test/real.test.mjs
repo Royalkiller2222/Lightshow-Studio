@@ -13,7 +13,7 @@ import { laserSpots, middleSpots, matchSpots, middleOf, LASER_COUNTS } from '../
 import { laserParams } from '../src/show/ShowEngine.js';
 import { makeShow } from './lib/show.mjs';
 import { Helios, heliosFrame } from '../src/laser/helios.js';
-import { etherDream, idnProjector, laserCube, heliosDevice } from './lib/lasers.mjs';
+import { etherDream, idnProjector, laserCube, heliosDevice, freePorts } from './lib/lasers.mjs';
 
 const { LaserIO } = createRequire(import.meta.url)('../laser-io.js');
 const SEG = 12, DOT = 6, P = 5;
@@ -248,7 +248,7 @@ test('what a real laser draws is what the room will show a moment later', () => 
 // ---- over the network, to made-up projectors
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const until = async (fn, ms = 6000) => { for (const t = performance.now(); performance.now() - t < ms; await wait(15)) if (fn()) return true; return false; };
-const PORTS = { etherUdp: 47654, etherTcp: 47765, idn: 47255, cubeCmd: 47457, cubeData: 47458 };
+const KINDS = ['etherUdp', 'etherTcp', 'idn', 'cubeCmd', 'cubeData'], PORTS = await freePorts(...KINDS);
 const pic = pack(tracePath(new Path(), draw('beam-ring', { color: [0, 1, 0.5] })));
 /** The rays in a row of points: where the light rests, as [x, y] (−1..1). behind: so many points later the mirrors get where they are sent (as real ones do: the light waits for them). */
 const rays = (pts, one, level, behind = 4) => { const out = []; for (let i = behind; i < pts.length; i++) { const p = pts[i], q = pts[i - behind]; if (Math.max(p[2], p[3], p[4]) < level) continue; const x = q[0] / one, y = q[1] / one; if (!out.some((q) => Math.hypot(q[0] - x, q[1] - y) < 0.02)) out.push([x, y]); } return out; };
@@ -289,7 +289,7 @@ test('over the network: found, switched on, draws the picture, dark again', { ti
   }))));
 
 test('an Ether Dream that is asked at its address and calls out itself is one laser, not two', { timeout: 20000 }, async () => {
-  const at = { ...PORTS, etherTcp: 47865, etherUdp: 47754 }, dream = await etherDream({ tcp: at.etherTcp, udp: at.etherUdp }), lasers = () => new LaserIO({ PointStream, ports: at, broadcast: () => [] });
+  const at = await freePorts(...KINDS), dream = await etherDream({ tcp: at.etherTcp, udp: at.etherUdp }), lasers = () => new LaserIO({ PointStream, ports: at, broadcast: () => [] });
   const first = lasers(), ids = (io) => io.list().map((d) => d.id);
   try {
     first.look(true); first.ask('127.0.0.1');
@@ -335,7 +335,7 @@ test('a Helios on USB: draws the picture, goes dark by itself, and says when it 
 });
 
 test('an emergency stop, an open interlock, a projector that goes away: said so, and never forced', { timeout: 30000 }, async () => {
-  const P2 = { etherUdp: 48654, etherTcp: 48765, idn: 48255, cubeCmd: 48457, cubeData: 48458 };
+  const P2 = await freePorts(...KINDS);
   const dream = await etherDream({ tcp: P2.etherTcp, udp: P2.etherUdp }), cube = await laserCube({ cmd: P2.cubeCmd, data: P2.cubeData }), io = new LaserIO({ PointStream, ports: P2, broadcast: () => ['127.0.0.1'] });
   const state = (id) => io.states().find((d) => d.id === id);
   let feed = null;

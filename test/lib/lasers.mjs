@@ -7,6 +7,20 @@ import net from 'node:net';
 
 const now = () => performance.now();
 
+/** Ports nobody uses right now: { name: port … }. (Fixed numbers won't do: some computers keep whole ranges to themselves.) */
+export async function freePorts(...names) {
+  const out = {}, held = [];
+  while (names.length) {
+    const server = net.createServer(), socket = dgram.createSocket('udp4');
+    await new Promise((r) => { server.listen(0, '127.0.0.1', r); });
+    const { port } = server.address();
+    held.push(server, socket);
+    if (await new Promise((r) => { socket.once('error', () => r(false)); socket.bind(port, () => r(true)); })) out[names.shift()] = port; // (free for both)
+  }
+  await Promise.all(held.map((s) => new Promise((r) => { try { s.close(r); } catch { r(); } })));
+  return out;
+}
+
 /** The points a projector draws, at its own speed, out of a buffer. */
 class Buffered {
   constructor(size) { this.size = size; this.queue = []; this.drawn = []; this.dry = 0; this.running = false; this.rate = 0; }

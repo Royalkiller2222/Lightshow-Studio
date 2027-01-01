@@ -39,8 +39,16 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME doesn't match package.json version ($pkg)"; exit 1
           fi
 
-      - name: DMX self-test
-        run: npm test
+      - name: Tests
+        shell: bash
+        run: |
+          if npm test -- --test-reporter=tap > test.log 2>&1; then tail -n 9 test.log; exit 0; fi
+          cat test.log
+          # The log can only be read by who is logged in; what failed is shown to everybody
+          awk '/^ *not ok/ { if (m) print m; m = "::error title=A test failed::"; n = 22 }
+               n > 0 { t = $0; gsub(/^ +/, "", t); m = m t "%0A"; n-- }
+               END { if (m) print m }' test.log | head -n 8
+          exit 1
 
       - name: Build the installer
         run: npx electron-builder --win nsis --x64 --publish never
